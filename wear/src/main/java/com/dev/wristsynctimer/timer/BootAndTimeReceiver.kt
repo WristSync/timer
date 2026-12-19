@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import com.dev.wristsynctimer.WristSyncWearApplication
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -30,6 +31,11 @@ class BootAndTimeReceiver : BroadcastReceiver() {
                 container.timerController.recoverAfterBootOrClockChange(
                     isBootCompleted = action == Intent.ACTION_BOOT_COMPLETED,
                 )
+                runCatching {
+                    container.timerSyncEngine.reconcileWithPeer()
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                }
             } finally {
                 if (wakeLock?.isHeld == true) {
                     wakeLock.release()

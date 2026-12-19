@@ -7,12 +7,23 @@ import com.dev.wristsynctimer.shared.database.TimerPresetDao
 import com.dev.wristsynctimer.shared.database.WristSyncDatabase
 import com.dev.wristsynctimer.shared.model.DeviceOrigin
 import com.dev.wristsynctimer.shared.sound.SoundFileStore
+import com.dev.wristsynctimer.shared.sync.DefaultTimerSyncPublisher
+import com.dev.wristsynctimer.shared.sync.PhonePresetSyncController
+import com.dev.wristsynctimer.shared.sync.PlayServicesWearableSyncTransport
+import com.dev.wristsynctimer.shared.sync.SyncTransport
+import com.dev.wristsynctimer.shared.sync.TimerSyncEngine
+import com.dev.wristsynctimer.shared.sync.TimerSyncPublisher
 import com.dev.wristsynctimer.shared.timer.ExactAlarmHelper
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
 import com.dev.wristsynctimer.timer.NotificationHelper
 import com.dev.wristsynctimer.timer.TimerExpiredReceiver
 import com.dev.wristsynctimer.timer.TimerRingingServiceBridge
+import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.MessageClient
+import com.google.android.gms.wearable.NodeClient
+import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +42,16 @@ interface AppContainer {
     val exactAlarmHelper: ExactAlarmHelper
     val notificationHelper: NotificationHelper
     val timerConflictResolver: TimerConflictResolver
+    val capabilityClient: CapabilityClient
+    val messageClient: MessageClient
+    val dataClient: DataClient
+    val nodeClient: NodeClient
+    val wearableSyncTransport: PlayServicesWearableSyncTransport
+    val syncTransport: SyncTransport
+    val timerSyncPublisher: TimerSyncPublisher
     val timerController: LocalTimerController
+    val timerSyncEngine: TimerSyncEngine
+    val presetSyncController: PhonePresetSyncController
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -71,6 +91,43 @@ class DefaultAppContainer(context: Context) : AppContainer {
         TimerConflictResolver()
     }
 
+    override val capabilityClient: CapabilityClient by lazy {
+        Wearable.getCapabilityClient(applicationContext)
+    }
+
+    override val messageClient: MessageClient by lazy {
+        Wearable.getMessageClient(applicationContext)
+    }
+
+    override val dataClient: DataClient by lazy {
+        Wearable.getDataClient(applicationContext)
+    }
+
+    override val nodeClient: NodeClient by lazy {
+        Wearable.getNodeClient(applicationContext)
+    }
+
+    override val wearableSyncTransport: PlayServicesWearableSyncTransport by lazy {
+        PlayServicesWearableSyncTransport(
+            capabilityClient = capabilityClient,
+            messageClient = messageClient,
+            dataClient = dataClient,
+            nodeClient = nodeClient,
+        )
+    }
+
+    override val syncTransport: SyncTransport
+        get() = wearableSyncTransport
+
+    override val timerSyncPublisher: TimerSyncPublisher by lazy {
+        DefaultTimerSyncPublisher(
+            activeTimerDao = activeTimerDao,
+            transport = syncTransport,
+            deviceOrigin = DeviceOrigin.PHONE,
+            conflictResolver = timerConflictResolver,
+        )
+    }
+
     private val ringingServiceBridge: TimerRingingServiceBridge by lazy {
         TimerRingingServiceBridge(
             context = applicationContext,
@@ -87,6 +144,25 @@ class DefaultAppContainer(context: Context) : AppContainer {
             ringingController = ringingServiceBridge,
             notificationBridge = notificationHelper,
             conflictResolver = timerConflictResolver,
+            syncPublisher = timerSyncPublisher,
+        )
+    }
+
+    override val timerSyncEngine: TimerSyncEngine by lazy {
+        TimerSyncEngine(
+            localTimerController = timerController,
+            syncPublisher = timerSyncPublisher,
+            transport = syncTransport,
+            localDeviceOrigin = DeviceOrigin.PHONE,
+        )
+    }
+
+    override val presetSyncController: PhonePresetSyncController by lazy {
+        PhonePresetSyncController(
+            timerPresetDao = timerPresetDao,
+            customSoundDao = customSoundDao,
+            soundFileStore = soundFileStore,
+            transport = syncTransport,
         )
     }
 }

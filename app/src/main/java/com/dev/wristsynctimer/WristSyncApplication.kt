@@ -1,6 +1,7 @@
 package com.dev.wristsynctimer
 
 import android.app.Application
+import kotlinx.coroutines.launch
 
 class WristSyncApplication : Application() {
     lateinit var container: AppContainer
@@ -10,5 +11,9 @@ class WristSyncApplication : Application() {
         super.onCreate()
         container = DefaultAppContainer(this)
         container.notificationHelper.ensureNotificationChannels()
+        container.applicationScope.launch {
+            container.timerSyncEngine.reconcileWithPeer()
+            container.presetSyncController.syncAllToPeer()
+        }
     }
 }
