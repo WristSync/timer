@@ -1,3 +1,96 @@
 <resources>
     <string name="app_name">WristSync Timer</string>
+
+    <!-- Navigation -->
+    <string name="nav_active_timers">Timers</string>
+    <string name="nav_presets">Presets</string>
+    <string name="title_active_timers">Active Timers</string>
+    <string name="title_presets">Presets</string>
+
+    <!-- Active timers -->
+    <string name="action_quick_timer">Quick Timer</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_stop_all">Stop All</string>
+    <string name="action_view_timers">View</string>
+    <string name="action_open_app">Open App</string>
+    <string name="empty_active_timers_title">No active timers</string>
+    <string name="empty_active_timers_subtitle">Start a quick timer or launch a saved preset.</string>
+    <string name="timer_meta_original_format">%1$s total</string>
+    <string name="timer_meta_from_watch">From Watch</string>
+    <string name="timer_status_paused_label">Paused</string>
+    <string name="ringing_banner_single">%1$s is ringing</string>
+    <plurals name="ringing_banner_multiple">
+        <item quantity="one">%1$d timer ringing</item>
+        <item quantity="other">%1$d timers ringing</item>
+    </plurals>
+    <string name="ringing_overlay_subtitle">Time\'s up</string>
+    <string name="ringing_overlay_also_ringing">Also ringing</string>
+
+    <!-- Presets -->
+    <string name="action_new_preset">New Preset</string>
+    <string name="action_start">Start</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="empty_presets_title">No presets yet</string>
+    <string name="empty_presets_subtitle">Create reusable presets that sync automatically to your watch.</string>
+    <string name="cd_favorite_add">Mark as favorite for Watch Tile</string>
+    <string name="cd_favorite_remove">Remove from favorites</string>
+    <string name="cd_edit_preset">Edit preset</string>
+    <string name="cd_delete_preset">Delete preset</string>
+    <string name="delete_preset_title">Delete preset?</string>
+    <string name="delete_preset_message">\"%1$s\" will be removed from both phone and watch.</string>
+
+    <!-- Ad-hoc & Preset sheets -->
+    <string name="sheet_ad_hoc_title">Quick Timer</string>
+    <string name="sheet_preset_create_title">New Preset</string>
+    <string name="sheet_preset_edit_title">Edit Preset</string>
+    <string name="action_start_timer">Start Timer</string>
+    <string name="field_label">Label</string>
+    <string name="field_label_optional">Label (optional)</string>
+    <string name="field_label_hint">e.g., Laundry, Tea, Stretch</string>
+    <string name="field_favorite_title">Favorite</string>
+    <string name="field_favorite_subtitle">Quick-launch on Watch Tile</string>
+
+    <!-- Duration picker -->
+    <string name="duration_hours">Hours</string>
+    <string name="duration_minutes">Minutes</string>
+    <string name="duration_seconds">Seconds</string>
+    <string name="duration_error_zero">Pick a duration greater than 0 seconds</string>
+    <string name="cd_increment_unit">Increase %1$s</string>
+    <string name="cd_decrement_unit">Decrease %1$s</string>
+    <string name="quick_duration_1m">1m</string>
+    <string name="quick_duration_3m">3m</string>
+    <string name="quick_duration_5m">5m</string>
+    <string name="quick_duration_10m">10m</string>
+    <string name="quick_duration_15m">15m</string>
+    <string name="quick_duration_30m">30m</string>
+
+    <!-- Custom sounds -->
+    <string name="section_sound">Sound</string>
+    <string name="section_custom_sounds">Custom Sounds</string>
+    <string name="sound_default_alarm">Default alarm sound</string>
+    <string name="action_import_mp3">Import .mp3</string>
+    <string name="importing_sound">Importing…</string>
+    <string name="empty_custom_sounds">No custom .mp3 sounds imported yet.</string>
+    <string name="sound_usage_unused">Unused</string>
+    <plurals name="sound_usage_presets">
+        <item quantity="one">Used by %1$d preset</item>
+        <item quantity="other">Used by %1$d presets</item>
+    </plurals>
+    <string name="sound_usage_active_timer">In use by active timer</string>
+    <string name="cd_delete_sound">Delete custom sound</string>
+    <string name="delete_sound_title">Delete custom sound?</string>
+    <string name="delete_sound_message">\"%1$s\" will be removed from both phone and watch.</string>
+
+    <!-- Permissions -->
+    <string name="permission_notifications_title">Notifications disabled</string>
+    <string name="permission_notifications_body">Allow notifications so timer countdowns and ringing alerts appear.</string>
+    <string name="permission_action_allow">Allow</string>
+    <string name="permission_exact_alarm_title">Exact alarms unavailable</string>
+    <string name="permission_exact_alarm_body">Allow exact alarms in Settings so timers ring right on time.</string>
+    <string name="permission_full_screen_title">Full-screen alerts off</string>
+    <string name="permission_full_screen_body">Enable full-screen alerts in Settings so ringing timers pop up on the lock screen.</string>
+    <string name="permission_action_open_settings">Open Settings</string>
 </resources>

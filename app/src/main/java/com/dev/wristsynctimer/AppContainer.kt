@@ -13,9 +13,13 @@ import com.dev.wristsynctimer.shared.sync.PlayServicesWearableSyncTransport
 import com.dev.wristsynctimer.shared.sync.SyncTransport
 import com.dev.wristsynctimer.shared.sync.TimerSyncEngine
 import com.dev.wristsynctimer.shared.sync.TimerSyncPublisher
+import com.dev.wristsynctimer.permissions.DefaultPhonePermissionChecker
+import com.dev.wristsynctimer.permissions.PhonePermissionChecker
 import com.dev.wristsynctimer.shared.timer.ExactAlarmHelper
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
+import com.dev.wristsynctimer.sound.ContentResolverSoundImporter
+import com.dev.wristsynctimer.sound.PhoneSoundImporter
 import com.dev.wristsynctimer.timer.NotificationHelper
 import com.dev.wristsynctimer.timer.TimerExpiredReceiver
 import com.dev.wristsynctimer.timer.TimerRingingServiceBridge
@@ -52,6 +56,8 @@ interface AppContainer {
     val timerController: LocalTimerController
     val timerSyncEngine: TimerSyncEngine
     val presetSyncController: PhonePresetSyncController
+    val soundImporter: PhoneSoundImporter
+    val permissionChecker: PhonePermissionChecker
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -163,6 +169,20 @@ class DefaultAppContainer(context: Context) : AppContainer {
             customSoundDao = customSoundDao,
             soundFileStore = soundFileStore,
             transport = syncTransport,
+        )
+    }
+
+    override val soundImporter: PhoneSoundImporter by lazy {
+        ContentResolverSoundImporter(
+            context = applicationContext,
+            presetSyncController = presetSyncController,
+        )
+    }
+
+    override val permissionChecker: PhonePermissionChecker by lazy {
+        DefaultPhonePermissionChecker(
+            notificationHelper = notificationHelper,
+            exactAlarmHelper = exactAlarmHelper,
         )
     }
 }
