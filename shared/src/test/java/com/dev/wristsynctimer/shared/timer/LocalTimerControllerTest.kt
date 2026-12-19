@@ -59,9 +59,31 @@ class LocalTimerControllerTest {
             emit()
         }
 
+        override fun observeRecentTimers(limit: Int): Flow<List<ActiveTimerEntity>> =
+            flow.map { list ->
+                list.filter { it.status.isTerminal && it.originalDurationMs > 0L }
+                    .sortedWith(
+                        compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                            .thenByDescending { it.timerId },
+                    )
+                    .take(limit)
+            }
+
         override suspend fun pruneExpiredTombstones(cutoffEpochMs: Long): Int {
+            val retainedIds = rows.values
+                .filter { it.status.isTerminal && it.originalDurationMs > 0L }
+                .sortedWith(
+                    compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                        .thenByDescending { it.timerId },
+                )
+                .take(ActiveTimerDao.DEFAULT_RECENT_TIMERS_LIMIT)
+                .mapTo(mutableSetOf()) { it.timerId }
             val toDelete = rows.values
-                .filter { it.status.isTerminal && it.updatedAtEpochMs < cutoffEpochMs }
+                .filter {
+                    it.status.isTerminal &&
+                        it.updatedAtEpochMs < cutoffEpochMs &&
+                        it.timerId !in retainedIds
+                }
                 .map { it.timerId }
             for (id in toDelete) {
                 rows.remove(id)
@@ -373,10 +395,12 @@ class LocalTimerControllerTest {
             originDevice = DeviceOrigin.PHONE,
             updatedAtEpochMs = now - TimerConflictResolver.TOMBSTONE_RETENTION_MS - 1L,
         )
-        val recentTombstone = oldTombstone.copy(
-            timerId = "recent-tombstone",
-            updatedAtEpochMs = now - TimerConflictResolver.TOMBSTONE_RETENTION_MS + 1_000L,
-        )
+        val recentTombstones = (1..5).map { index ->
+            oldTombstone.copy(
+                timerId = "recent-tombstone-$index",
+                updatedAtEpochMs = now - TimerConflictResolver.TOMBSTONE_RETENTION_MS + index * 1_000L,
+            )
+        }
         val futureRunning = ActiveTimerEntity(
             timerId = "future",
             label = "Future",
@@ -397,13 +421,15 @@ class LocalTimerControllerTest {
             originDevice = DeviceOrigin.WEAR,
             updatedAtEpochMs = now - 125_000L,
         )
-        f.dao.upsertAll(listOf(oldTombstone, recentTombstone, futureRunning, expiredRunning))
+        f.dao.upsertAll(listOf(oldTombstone, futureRunning, expiredRunning) + recentTombstones)
 
         val outcome = f.controller.recoverAfterBootOrClockChange(isBootCompleted = true)
 
         assertEquals(1, outcome.prunedTombstoneCount)
         assertNull(f.dao.getById("old-tombstone"))
-        assertNotNull(f.dao.getById("recent-tombstone"))
+        for (index in 1..5) {
+            assertNotNull(f.dao.getById("recent-tombstone-$index"))
+        }
         assertEquals(1, outcome.scheduledCount)
         assertEquals(now + 300_000L, f.alarms.scheduled["future"])
         assertEquals(1, outcome.expiredTriggeredCount)

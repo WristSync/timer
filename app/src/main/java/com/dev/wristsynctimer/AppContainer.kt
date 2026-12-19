@@ -18,11 +18,14 @@ import com.dev.wristsynctimer.permissions.PhonePermissionChecker
 import com.dev.wristsynctimer.shared.timer.ExactAlarmHelper
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
+import com.dev.wristsynctimer.shared.timer.TimerRingingController
 import com.dev.wristsynctimer.sound.ContentResolverSoundImporter
 import com.dev.wristsynctimer.sound.PhoneSoundImporter
 import com.dev.wristsynctimer.timer.NotificationHelper
 import com.dev.wristsynctimer.timer.TimerExpiredReceiver
 import com.dev.wristsynctimer.timer.TimerRingingServiceBridge
+import com.dev.wristsynctimer.ui.theme.SharedPreferencesThemePreferences
+import com.dev.wristsynctimer.ui.theme.ThemePreferences
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.MessageClient
@@ -53,11 +56,13 @@ interface AppContainer {
     val wearableSyncTransport: PlayServicesWearableSyncTransport
     val syncTransport: SyncTransport
     val timerSyncPublisher: TimerSyncPublisher
+    val ringingController: TimerRingingController
     val timerController: LocalTimerController
     val timerSyncEngine: TimerSyncEngine
     val presetSyncController: PhonePresetSyncController
     val soundImporter: PhoneSoundImporter
     val permissionChecker: PhonePermissionChecker
+    val themePreferences: ThemePreferences
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -142,6 +147,9 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
+    override val ringingController: TimerRingingController
+        get() = ringingServiceBridge
+
     override val timerController: LocalTimerController by lazy {
         LocalTimerController(
             activeTimerDao = activeTimerDao,
@@ -183,6 +191,15 @@ class DefaultAppContainer(context: Context) : AppContainer {
         DefaultPhonePermissionChecker(
             notificationHelper = notificationHelper,
             exactAlarmHelper = exactAlarmHelper,
+        )
+    }
+
+    override val themePreferences: ThemePreferences by lazy {
+        SharedPreferencesThemePreferences(
+            applicationContext.getSharedPreferences(
+                SharedPreferencesThemePreferences.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ),
         )
     }
 }

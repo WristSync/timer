@@ -2,6 +2,7 @@ package com.dev.wristsynctimer.ui.active
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -25,10 +29,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.dev.wristsynctimer.R
 import com.dev.wristsynctimer.shared.database.CustomSoundEntity
@@ -44,7 +52,12 @@ fun AdHocTimerSheet(
     selectedSoundId: String?,
     onSelectedSoundChange: (String?) -> Unit,
     onImportSoundClick: () -> Unit,
-    onStartTimer: (label: String, durationMs: Long, soundId: String?) -> Unit,
+    onStartTimer: (
+        label: String,
+        durationMs: Long,
+        soundId: String?,
+        saveAsPreset: Boolean,
+    ) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -52,6 +65,7 @@ fun AdHocTimerSheet(
     var minutes by remember { mutableIntStateOf(5) }
     var seconds by remember { mutableIntStateOf(0) }
     var label by remember { mutableStateOf("") }
+    var saveAsPreset by rememberSaveable { mutableStateOf(false) }
 
     val durationMs = TimerDisplayCalculator.toDurationMs(hours, minutes, seconds)
 
@@ -101,8 +115,39 @@ fun AdHocTimerSheet(
                 onImportClick = onImportSoundClick,
             )
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .toggleable(
+                        value = saveAsPreset,
+                        role = Role.Switch,
+                        onValueChange = { saveAsPreset = it },
+                    )
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.field_save_as_preset_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.field_save_as_preset_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = saveAsPreset,
+                    onCheckedChange = null,
+                )
+            }
+
             Button(
-                onClick = { onStartTimer(label, durationMs, selectedSoundId) },
+                onClick = { onStartTimer(label, durationMs, selectedSoundId, saveAsPreset) },
                 enabled = durationMs > 0L,
                 modifier = Modifier
                     .fillMaxWidth()

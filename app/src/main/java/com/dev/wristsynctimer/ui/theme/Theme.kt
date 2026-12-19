@@ -65,8 +65,25 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
+fun resolveIsDarkTheme(themeMode: ThemeMode): Boolean =
+    themeMode.isDark(isSystemInDarkTheme())
+
+@Composable
 fun WristSyncTimerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    WristSyncTimerTheme(
+        darkTheme = resolveIsDarkTheme(themeMode),
+        dynamicColor = dynamicColor,
+        content = content,
+    )
+}
+
+@Composable
+fun WristSyncTimerTheme(
+    darkTheme: Boolean,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {

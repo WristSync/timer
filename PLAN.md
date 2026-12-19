@@ -129,7 +129,7 @@ Isolate all version-gated API checks inside dedicated helper classes (`ExactAlar
   - API 28–30: Call `setExactAndAllowWhileIdle()` directly.
 - **`AlarmManager` → `RingingService` Handoff:**
   - `AlarmManager` **must** trigger a `BroadcastReceiver` (`TimerExpiredReceiver`), which starts `RingingService` via `ContextCompat.startForegroundService(...)` (do not start a `Service` directly from an `AlarmManager` `PendingIntent`).
-  - Declare `RingingService` with `foregroundServiceType="mediaPlayback"` (guard typed `startForeground(...)` behind an API check).
+  - Declare `RingingService` with `foregroundServiceType="systemExempted|mediaPlayback"` (using `FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED` on API 34+ when exact-alarm permission is held so Android 15+ `BOOT_COMPLETED` recovery can ring immediately, with `mediaPlayback` for API 29–33 and fallback).
   - Acquire a partial `WakeLock` while ringing and attach a full-screen intent notification on lock screen. Route audio via `AudioAttributes.USAGE_ALARM`.
 - **Reboot & Clock-Change Recovery (`BootAndTimeReceiver` in both `:app` and `:wear`):**
   - Listen for `ACTION_BOOT_COMPLETED`, `ACTION_TIME_CHANGED`, and `ACTION_TIMEZONE_CHANGED`.

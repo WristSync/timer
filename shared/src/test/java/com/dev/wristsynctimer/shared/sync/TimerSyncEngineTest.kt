@@ -65,9 +65,31 @@ class TimerSyncEngineTest {
             emit()
         }
 
+        override fun observeRecentTimers(limit: Int): Flow<List<ActiveTimerEntity>> =
+            flow.map { list ->
+                list.filter { it.status.isTerminal && it.originalDurationMs > 0L }
+                    .sortedWith(
+                        compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                            .thenByDescending { it.timerId },
+                    )
+                    .take(limit)
+            }
+
         override suspend fun pruneExpiredTombstones(cutoffEpochMs: Long): Int {
+            val retainedIds = rows.values
+                .filter { it.status.isTerminal && it.originalDurationMs > 0L }
+                .sortedWith(
+                    compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                        .thenByDescending { it.timerId },
+                )
+                .take(ActiveTimerDao.DEFAULT_RECENT_TIMERS_LIMIT)
+                .mapTo(mutableSetOf()) { it.timerId }
             val toDelete = rows.values
-                .filter { it.status.isTerminal && it.updatedAtEpochMs < cutoffEpochMs }
+                .filter {
+                    it.status.isTerminal &&
+                        it.updatedAtEpochMs < cutoffEpochMs &&
+                        it.timerId !in retainedIds
+                }
                 .map { it.timerId }
             for (id in toDelete) {
                 rows.remove(id)
@@ -637,6 +659,21 @@ class TimerSyncEngineTest {
                 ),
             )
             // Local expired tombstone (>48h old) blocking stale remote RUNNING timer
+            // (seed 5 newer tombstones so t-old-tomb is past the top-5 retention window).
+            watch.dao.upsertAll(
+                (1..5).map { index ->
+                    ActiveTimerEntity(
+                        timerId = "t-recent-$index",
+                        label = "Recent $index",
+                        originalDurationMs = 10_000L,
+                        remainingMs = 0L,
+                        endTimeEpochMs = null,
+                        status = TimerStatus.DISMISSED,
+                        originDevice = DeviceOrigin.WEAR,
+                        updatedAtEpochMs = now - index * 1_000L,
+                    )
+                },
+            )
             watch.dao.upsert(
                 ActiveTimerEntity(
                     timerId = "t-old-tomb",

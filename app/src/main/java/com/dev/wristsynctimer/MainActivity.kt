@@ -5,17 +5,22 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dev.wristsynctimer.shared.timer.TimerIntentContracts
+import com.dev.wristsynctimer.shared.timer.TimerRecoveryPlanner
+import com.dev.wristsynctimer.timer.RingingService
 import com.dev.wristsynctimer.ui.PhoneTimerViewModel
 import com.dev.wristsynctimer.ui.PhoneTimerViewModelFactory
 import com.dev.wristsynctimer.ui.WristSyncPhoneApp
 import com.dev.wristsynctimer.ui.theme.WristSyncTimerTheme
+import com.dev.wristsynctimer.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private data class RingingLaunchState(
@@ -57,6 +62,32 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val launchState by ringingLaunchState.collectAsStateWithLifecycle()
+            val darkTheme = resolveIsDarkTheme(uiState.themeMode)
+
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { darkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        LIGHT_SCRIM,
+                        DARK_SCRIM,
+                    ) { darkTheme },
+                )
+                onDispose {}
+            }
+
+            LaunchedEffect(uiState.isLoaded, uiState.ringingTimers) {
+                if (uiState.isLoaded &&
+                    uiState.ringingTimers.isNotEmpty() &&
+                    !RingingService.isRingingActive
+                ) {
+                    val primary = TimerRecoveryPlanner.selectPrimaryRingingTimer(uiState.ringingTimers)
+                        ?: uiState.ringingTimers.first()
+                    container.ringingController.startRinging(primary, uiState.ringingTimers.size)
+                }
+            }
 
             LaunchedEffect(uiState.isLoaded, uiState.ringingTimers.isEmpty(), launchState.showFullScreenOverlay) {
                 if (!uiState.isLoaded) return@LaunchedEffect
@@ -76,18 +107,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            WristSyncTimerTheme {
+            WristSyncTimerTheme(themeMode = uiState.themeMode) {
                 WristSyncPhoneApp(
                     uiState = uiState,
                     showFullScreenRinging = launchState.showFullScreenOverlay,
                     focusedRingingTimerId = launchState.focusedTimerId,
                     onDismissFullScreenRinging = ::dismissRingingOverlayAndUnlock,
                     onRefreshPermissions = viewModel::refreshPermissions,
+                    onSelectThemeMode = viewModel::setThemeMode,
                     onStartAdHocTimer = viewModel::startAdHocTimer,
                     onStartPreset = viewModel::startPreset,
                     onPauseTimer = viewModel::pauseTimer,
                     onResumeTimer = viewModel::resumeTimer,
                     onRestartTimer = viewModel::restartTimer,
+                    onRestartRecentTimer = viewModel::restartRecentTimer,
+                    onSaveTimerAsPreset = viewModel::saveTimerAsPreset,
                     onDismissTimer = viewModel::dismissTimer,
                     onStopAllRinging = viewModel::stopAllRingingTimers,
                     onForegroundTimerExpired = viewModel::onForegroundTimerExpired,
@@ -166,5 +200,7 @@ class MainActivity : ComponentActivity() {
         const val STATE_SHOW_RINGING = "state_show_ringing"
         const val STATE_FOCUSED_TIMER_ID = "state_focused_timer_id"
         const val STATE_LAUNCHED_LOCKED = "state_launched_locked"
+        const val LIGHT_SCRIM = 0xe6FFFFFF.toInt()
+        const val DARK_SCRIM = 0x801b1b1b.toInt()
     }
 }

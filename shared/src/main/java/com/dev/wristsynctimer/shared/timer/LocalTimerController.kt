@@ -73,6 +73,10 @@ class LocalTimerController(
     fun observeActiveTimers(): Flow<List<ActiveTimerEntity>> =
         activeTimerDao.observeActiveTimers()
 
+    fun observeRecentTimers(
+        limit: Int = ActiveTimerDao.DEFAULT_RECENT_TIMERS_LIMIT,
+    ): Flow<List<ActiveTimerEntity>> = activeTimerDao.observeRecentTimers(limit)
+
     suspend fun getActiveTimers(): List<ActiveTimerEntity> =
         activeTimerDao.getActiveTimers()
 

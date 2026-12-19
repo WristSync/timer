@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import com.dev.wristsynctimer.AppContainer
 import com.dev.wristsynctimer.WristSyncApplication
@@ -18,6 +19,7 @@ import com.dev.wristsynctimer.shared.timer.RingingAudioController
 import com.dev.wristsynctimer.shared.timer.TimerIntentContracts
 import com.dev.wristsynctimer.shared.timer.TimerNotificationContracts
 import com.dev.wristsynctimer.shared.timer.TimerRecoveryPlanner
+import com.dev.wristsynctimer.timer.RingingForegroundServicePolicy.ForegroundServiceTypeCandidate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +31,9 @@ import kotlinx.coroutines.launch
 /**
  * Foreground service responsible for ringing timers on `:app` with looping `USAGE_ALARM` audio,
  * vibration, partial wake lock, and immediate overlap replacement when a newer timer expires.
+ *
+ * On API 34+ with exact-alarm permission, promotes with `FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED`
+ * (allowed directly from `BOOT_COMPLETED` on Android 15–17) and falls back to `mediaPlayback`.
  */
 class RingingService : Service() {
     private lateinit var container: AppContainer
@@ -74,9 +79,16 @@ class RingingService : Service() {
             totalRingingCount = requestedCount,
         )
         if (!promoteToForeground(initialNotification)) {
+            isRingingActive = false
+            container.notificationHelper.notifyRingingFallback(
+                timerId = requestedTimerId,
+                label = requestedLabel,
+                totalRingingCount = requestedCount,
+            )
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        isRingingActive = true
 
         playbackJob?.cancel()
         playbackJob = serviceScope.launch {
@@ -108,6 +120,7 @@ class RingingService : Service() {
     }
 
     override fun onDestroy() {
+        isRingingActive = false
         playbackJob?.cancel()
         playbackJob = null
         serviceScope.cancel()
@@ -119,31 +132,57 @@ class RingingService : Service() {
     }
 
     private fun promoteToForeground(notification: Notification): Boolean {
-        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        } else {
-            0
-        }
-        return try {
-            ServiceCompat.startForeground(
-                this,
-                TimerNotificationContracts.NOTIFICATION_ID_RINGING,
-                notification,
-                serviceType,
-            )
-            true
-        } catch (e: Exception) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                e is ForegroundServiceStartNotAllowedException
-            ) {
-                false
-            } else {
-                throw e
+        val candidates = RingingForegroundServicePolicy.selectForegroundServiceTypes(
+            sdkInt = Build.VERSION.SDK_INT,
+            canScheduleExactAlarms = container.exactAlarmHelper.canScheduleExactAlarms(),
+        )
+
+        for (candidate in candidates) {
+            val serviceType = candidate.toPlatformServiceType()
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    TimerNotificationContracts.NOTIFICATION_ID_RINGING,
+                    notification,
+                    serviceType,
+                )
+                return true
+            } catch (e: Exception) {
+                val isRecoverable = e is SecurityException ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        e is ForegroundServiceStartNotAllowedException)
+                if (isRecoverable) {
+                    Log.w(
+                        TAG,
+                        "startForeground failed for type=$candidate; trying fallback if available",
+                        e,
+                    )
+                } else {
+                    throw e
+                }
             }
         }
+        return false
+    }
+
+    private fun ForegroundServiceTypeCandidate.toPlatformServiceType(): Int = when (this) {
+        ForegroundServiceTypeCandidate.SYSTEM_EXEMPTED ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+            } else {
+                0
+            }
+        ForegroundServiceTypeCandidate.MEDIA_PLAYBACK ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            } else {
+                0
+            }
+        ForegroundServiceTypeCandidate.NONE -> 0
     }
 
     private fun stopRingingAndSelf() {
+        isRingingActive = false
         playbackJob?.cancel()
         playbackJob = null
         currentTimerId = null
@@ -154,6 +193,12 @@ class RingingService : Service() {
     }
 
     companion object {
+        private const val TAG = "RingingService"
+
+        @Volatile
+        var isRingingActive: Boolean = false
+            private set
+
         fun createStartIntent(
             context: Context,
             timer: ActiveTimerEntity,

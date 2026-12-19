@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -49,6 +51,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -65,6 +71,7 @@ import com.dev.wristsynctimer.ui.active.AdHocTimerSheet
 import com.dev.wristsynctimer.ui.active.RingingLockScreenOverlay
 import com.dev.wristsynctimer.ui.presets.PresetEditorSheet
 import com.dev.wristsynctimer.ui.presets.PresetsScreen
+import com.dev.wristsynctimer.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,11 +81,19 @@ fun WristSyncPhoneApp(
     focusedRingingTimerId: String?,
     onDismissFullScreenRinging: () -> Unit,
     onRefreshPermissions: () -> Unit,
-    onStartAdHocTimer: (label: String, durationMs: Long, soundId: String?) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onStartAdHocTimer: (
+        label: String,
+        durationMs: Long,
+        soundId: String?,
+        saveAsPreset: Boolean,
+    ) -> Unit,
     onStartPreset: (TimerPresetEntity) -> Unit,
     onPauseTimer: (String) -> Unit,
     onResumeTimer: (String) -> Unit,
     onRestartTimer: (String) -> Unit,
+    onRestartRecentTimer: (ActiveTimerEntity) -> Unit,
+    onSaveTimerAsPreset: (ActiveTimerEntity) -> Unit,
     onDismissTimer: (ActiveTimerEntity) -> Unit,
     onStopAllRinging: () -> Unit,
     onForegroundTimerExpired: (String) -> Unit,
@@ -205,6 +220,10 @@ fun WristSyncPhoneApp(
                                 )
                             }
                         }
+                        ThemeSwitcherAction(
+                            currentMode = uiState.themeMode,
+                            onSelectThemeMode = onSelectThemeMode,
+                        )
                     },
                 )
             },
@@ -308,6 +327,8 @@ fun WristSyncPhoneApp(
                             onPauseTimer = onPauseTimer,
                             onResumeTimer = onResumeTimer,
                             onRestartTimer = onRestartTimer,
+                            onRestartRecentTimer = onRestartRecentTimer,
+                            onSaveTimerAsPreset = onSaveTimerAsPreset,
                             onDismissTimer = onDismissTimer,
                             onForegroundTimerExpired = onForegroundTimerExpired,
                             onQuickTimerClick = {
@@ -358,8 +379,8 @@ fun WristSyncPhoneApp(
                 selectedSoundId = adHocSelectedSoundId,
                 onSelectedSoundChange = { adHocSelectedSoundId = it },
                 onImportSoundClick = { launchSoundPicker(SoundImportTarget.AD_HOC_SHEET) },
-                onStartTimer = { label, durationMs, soundId ->
-                    onStartAdHocTimer(label, durationMs, soundId)
+                onStartTimer = { label, durationMs, soundId, saveAsPreset ->
+                    onStartAdHocTimer(label, durationMs, soundId, saveAsPreset)
                     showAdHocSheet = false
                     destination = PhoneDestination.ACTIVE_TIMERS
                 },
@@ -463,6 +484,74 @@ private fun CompactRingingBanner(
             }
         }
     }
+}
+
+@Composable
+private fun ThemeSwitcherAction(
+    currentMode: ThemeMode,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentModeLabel = stringResource(themeModeLabelRes(currentMode))
+
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                painter = painterResource(themeModeIconRes(currentMode)),
+                contentDescription = stringResource(R.string.cd_theme_switcher, currentModeLabel),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                val isSelected = mode == currentMode
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(themeModeLabelRes(mode))) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(themeModeIconRes(mode)),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectThemeMode(mode)
+                    },
+                    modifier = Modifier.semantics {
+                        selected = isSelected
+                        role = Role.RadioButton
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun themeModeIconRes(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.SYSTEM -> R.drawable.ic_theme_system
+    ThemeMode.LIGHT -> R.drawable.ic_theme_light
+    ThemeMode.DARK -> R.drawable.ic_theme_dark
+}
+
+private fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.SYSTEM -> R.string.theme_mode_system
+    ThemeMode.LIGHT -> R.string.theme_mode_light
+    ThemeMode.DARK -> R.string.theme_mode_dark
 }
 
 private enum class SoundImportTarget {

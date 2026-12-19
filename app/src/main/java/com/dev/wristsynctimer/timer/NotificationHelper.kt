@@ -302,6 +302,20 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
         notifyRinging(timer, totalRingingCount)
     }
 
+    fun notifyRingingFallback(timerId: String?, label: String, totalRingingCount: Int) {
+        if (!hasPostNotificationsPermission()) return
+        val notification = buildRingingNotification(
+            timerId = timerId,
+            label = label,
+            totalRingingCount = totalRingingCount,
+        )
+        postNotificationSafely(
+            tag = null,
+            id = TimerNotificationContracts.NOTIFICATION_ID_RINGING,
+            notification = notification,
+        )
+    }
+
     fun cancelRingingNotification() {
         notificationManager.cancel(TimerNotificationContracts.NOTIFICATION_ID_RINGING)
     }

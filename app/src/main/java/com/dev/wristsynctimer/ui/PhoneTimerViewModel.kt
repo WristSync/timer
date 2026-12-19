@@ -12,6 +12,8 @@ import com.dev.wristsynctimer.shared.model.TimerStatus
 import com.dev.wristsynctimer.shared.sync.PhonePresetSyncController
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.sound.PhoneSoundImporter
+import com.dev.wristsynctimer.ui.theme.ThemeMode
+import com.dev.wristsynctimer.ui.theme.ThemePreferences
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,6 +35,7 @@ class PhoneTimerViewModel(
     private val presetSyncController: PhonePresetSyncController,
     private val soundImporter: PhoneSoundImporter,
     private val permissionChecker: PhonePermissionChecker,
+    private val themePreferences: ThemePreferences,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
     private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
@@ -40,33 +44,47 @@ class PhoneTimerViewModel(
     private val permissionStatusFlow = MutableStateFlow(permissionChecker.check())
     private val isImportingSoundFlow = MutableStateFlow(false)
     private val userMessageFlow = MutableStateFlow<String?>(null)
+    private val promotedPresetByTimerIdFlow = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val savingPresetTimerIds = mutableSetOf<String>()
 
     private val localUiFlow = combine(
         permissionStatusFlow,
         isImportingSoundFlow,
         userMessageFlow,
-    ) { permissionStatus, isImporting, message ->
+        themePreferences.themeMode,
+        promotedPresetByTimerIdFlow,
+    ) { permissionStatus, isImporting, message, themeMode, promotedPresetByTimerId ->
         LocalUiFlags(
             permissionStatus = permissionStatus,
             isImportingSound = isImporting,
             userMessage = message,
+            themeMode = themeMode,
+            promotedPresetByTimerId = promotedPresetByTimerId,
         )
     }
 
     val uiState: StateFlow<PhoneTimerUiState> = combine(
         timerController.observeActiveTimers(),
+        timerController.observeRecentTimers(),
         presetSyncController.observePresets(),
         presetSyncController.observeCustomSounds(),
         localUiFlow,
-    ) { activeTimers, presets, customSounds, localFlags ->
+    ) { activeTimers, recentTimers, presets, customSounds, localFlags ->
+        val existingPresetIds = presets.mapTo(HashSet(presets.size)) { it.presetId }
+        val activePromotedTimerIds = localFlags.promotedPresetByTimerId
+            .filterValues { it in existingPresetIds }
+            .keys
         PhoneTimerUiState(
             isLoaded = true,
             activeTimers = activeTimers,
+            recentTimers = recentTimers,
+            promotedTimerIds = activePromotedTimerIds,
             presets = presets,
             customSounds = customSounds,
             permissionStatus = localFlags.permissionStatus,
             isImportingSound = localFlags.isImportingSound,
             userMessage = localFlags.userMessage,
+            themeMode = localFlags.themeMode,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -74,6 +92,7 @@ class PhoneTimerViewModel(
         initialValue = PhoneTimerUiState(
             isLoaded = false,
             permissionStatus = permissionStatusFlow.value,
+            themeMode = themePreferences.themeMode.value,
         ),
     )
 
@@ -81,17 +100,43 @@ class PhoneTimerViewModel(
         permissionStatusFlow.value = permissionChecker.check()
     }
 
-    fun startAdHocTimer(label: String, durationMs: Long, soundId: String?) {
+    fun setThemeMode(mode: ThemeMode) {
+        themePreferences.setThemeMode(mode)
+    }
+
+    fun startAdHocTimer(
+        label: String,
+        durationMs: Long,
+        soundId: String?,
+        saveAsPreset: Boolean = false,
+    ) {
         if (durationMs <= 0L) return
         val normalizedLabel = label.trim().ifBlank { DEFAULT_TIMER_LABEL }
         viewModelScope.launch {
-            withContext(ioDispatcher) {
-                timerController.startTimer(
-                    label = normalizedLabel,
-                    durationMs = durationMs,
-                    presetId = null,
-                    soundId = soundId,
-                )
+            if (saveAsPreset) {
+                withContext(ioDispatcher) {
+                    val validSoundId = resolveValidSoundId(soundId)
+                    val preset = TimerPresetEntity(
+                        presetId = uuidProvider(),
+                        label = normalizedLabel,
+                        durationMs = durationMs,
+                        soundId = validSoundId,
+                        isFavorite = false,
+                        updatedAtEpochMs = clock(),
+                    )
+                    presetSyncController.upsertPreset(preset)
+                    timerController.startPreset(preset)
+                }
+                userMessageFlow.value = "Saved \"$normalizedLabel\" as preset"
+            } else {
+                withContext(ioDispatcher) {
+                    timerController.startTimer(
+                        label = normalizedLabel,
+                        durationMs = durationMs,
+                        presetId = null,
+                        soundId = soundId,
+                    )
+                }
             }
         }
     }
@@ -124,6 +169,55 @@ class PhoneTimerViewModel(
         viewModelScope.launch {
             withContext(ioDispatcher) {
                 timerController.restartTimer(timerId)
+            }
+        }
+    }
+
+    fun restartRecentTimer(timer: ActiveTimerEntity) {
+        if (timer.originalDurationMs <= 0L) return
+        val normalizedLabel = timer.label.trim().ifBlank { DEFAULT_TIMER_LABEL }
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                val linkedPresetId = timer.presetId ?: promotedPresetByTimerIdFlow.value[timer.timerId]
+                    ?.takeIf { promotedId ->
+                        presetSyncController.observePresets().first().any { it.presetId == promotedId }
+                    }
+                val validSoundId = resolveValidSoundId(timer.soundId)
+                timerController.startTimer(
+                    label = normalizedLabel,
+                    durationMs = timer.originalDurationMs,
+                    presetId = linkedPresetId,
+                    soundId = validSoundId,
+                )
+            }
+        }
+    }
+
+    fun saveTimerAsPreset(timer: ActiveTimerEntity) {
+        if (timer.presetId != null || timer.originalDurationMs <= 0L) return
+        if (timer.timerId in uiState.value.promotedTimerIds) return
+        if (!savingPresetTimerIds.add(timer.timerId)) return
+
+        val normalizedLabel = timer.label.trim().ifBlank { DEFAULT_TIMER_LABEL }
+        viewModelScope.launch {
+            try {
+                val savedPreset = withContext(ioDispatcher) {
+                    val validSoundId = resolveValidSoundId(timer.soundId)
+                    val preset = TimerPresetEntity(
+                        presetId = uuidProvider(),
+                        label = normalizedLabel,
+                        durationMs = timer.originalDurationMs,
+                        soundId = validSoundId,
+                        isFavorite = false,
+                        updatedAtEpochMs = clock(),
+                    )
+                    presetSyncController.upsertPreset(preset)
+                }
+                promotedPresetByTimerIdFlow.value =
+                    promotedPresetByTimerIdFlow.value + (timer.timerId to savedPreset.presetId)
+                userMessageFlow.value = "Saved \"$normalizedLabel\" as preset"
+            } finally {
+                savingPresetTimerIds.remove(timer.timerId)
             }
         }
     }
@@ -260,10 +354,18 @@ class PhoneTimerViewModel(
         userMessageFlow.value = null
     }
 
+    private suspend fun resolveValidSoundId(soundId: String?): String? {
+        if (soundId == null) return null
+        val sounds = presetSyncController.observeCustomSounds().first()
+        return soundId.takeIf { id -> sounds.any { it.soundId == id } }
+    }
+
     private data class LocalUiFlags(
         val permissionStatus: PhonePermissionStatus,
         val isImportingSound: Boolean,
         val userMessage: String?,
+        val themeMode: ThemeMode,
+        val promotedPresetByTimerId: Map<String, String>,
     )
 
     private companion object {

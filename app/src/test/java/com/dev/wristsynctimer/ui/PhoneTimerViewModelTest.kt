@@ -24,6 +24,8 @@ import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
 import com.dev.wristsynctimer.shared.timer.TimerNotificationBridge
 import com.dev.wristsynctimer.shared.timer.TimerRingingController
 import com.dev.wristsynctimer.sound.PhoneSoundImporter
+import com.dev.wristsynctimer.ui.theme.ThemeMode
+import com.dev.wristsynctimer.ui.theme.ThemePreferences
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
@@ -31,6 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -60,6 +64,7 @@ class PhoneTimerViewModelTest {
     private lateinit var soundFileStore: SoundFileStore
     private lateinit var transport: FakeSyncTransport
     private lateinit var permissionChecker: FakePermissionChecker
+    private lateinit var themePreferences: FakeThemePreferences
     private lateinit var timerController: LocalTimerController
     private lateinit var presetSyncController: PhonePresetSyncController
     private lateinit var viewModel: PhoneTimerViewModel
@@ -79,6 +84,7 @@ class PhoneTimerViewModelTest {
         permissionChecker = FakePermissionChecker(
             PhonePermissionStatus(needsPostNotifications = true),
         )
+        themePreferences = FakeThemePreferences()
         timerController = LocalTimerController(
             activeTimerDao = activeTimerDao,
             deviceOrigin = DeviceOrigin.PHONE,
@@ -100,6 +106,7 @@ class PhoneTimerViewModelTest {
             presetSyncController = presetSyncController,
             soundImporter = FailingSoundImporter,
             permissionChecker = permissionChecker,
+            themePreferences = themePreferences,
             ioDispatcher = testDispatcher,
             clock = { nowMs },
             uuidProvider = { "preset-${nextId++}" },
@@ -267,6 +274,221 @@ class PhoneTimerViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun setThemeModeUpdatesUiStateAndPersistsToPreferences() = runTest(testDispatcher) {
+        val collector = startCollectingUiState()
+        advanceUntilIdle()
+        assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.themeMode)
+
+        viewModel.setThemeMode(ThemeMode.DARK)
+        advanceUntilIdle()
+        assertEquals(ThemeMode.DARK, themePreferences.themeMode.value)
+        assertEquals(ThemeMode.DARK, viewModel.uiState.value.themeMode)
+
+        viewModel.setThemeMode(ThemeMode.LIGHT)
+        advanceUntilIdle()
+        assertEquals(ThemeMode.LIGHT, themePreferences.themeMode.value)
+        assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.themeMode)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun recentTimersTracksLastFiveCompletedTimersAndDropsOldestOnSixth() = runTest(testDispatcher) {
+        val collector = startCollectingUiState()
+        advanceUntilIdle()
+
+        val createdIds = mutableListOf<String>()
+        for (index in 1..6) {
+            nowMs += 1_000L
+            val started = timerController.startTimer(label = "Timer $index", durationMs = 60_000L)
+            createdIds.add(started.timerId)
+            nowMs += 1_000L
+            val terminalStatus = if (index % 2 == 0) TimerStatus.DISMISSED else TimerStatus.CANCELLED
+            timerController.dismissTimer(started.timerId, terminalStatus)
+        }
+        advanceUntilIdle()
+
+        val recent = viewModel.uiState.value.recentTimers
+        assertEquals(5, recent.size)
+        assertEquals(
+            createdIds.drop(1).reversed(),
+            recent.map { it.timerId },
+        )
+
+        collector.cancel()
+    }
+
+    @Test
+    fun restartRecentTimerStartsFreshUuidRunningTimerWithoutMutatingTombstone() =
+        runTest(testDispatcher) {
+            val collector = startCollectingUiState()
+            advanceUntilIdle()
+
+            val sound = presetSyncController.saveCustomSound(
+                soundId = "sound-recent",
+                displayName = "Chime",
+                input = ByteArrayInputStream(byteArrayOf(5, 6, 7, 8)),
+            )
+            val preset = TimerPresetEntity(
+                presetId = "preset-tea",
+                label = "Tea",
+                durationMs = 180_000L,
+                soundId = sound.soundId,
+                isFavorite = false,
+                updatedAtEpochMs = nowMs,
+            )
+            presetSyncController.upsertPreset(preset)
+
+            val started = timerController.startPreset(preset)
+            nowMs += 5_000L
+            timerController.dismissTimer(started.timerId, TimerStatus.DISMISSED)
+            advanceUntilIdle()
+
+            val recentTimer = viewModel.uiState.value.recentTimers.single()
+            val originalUpdatedAt = recentTimer.updatedAtEpochMs
+
+            nowMs += 10_000L
+            viewModel.restartRecentTimer(recentTimer)
+            advanceUntilIdle()
+
+            val active = viewModel.uiState.value.activeTimers.single()
+            assertNotEquals(recentTimer.timerId, active.timerId)
+            assertEquals(TimerStatus.RUNNING, active.status)
+            assertEquals("Tea", active.label)
+            assertEquals(180_000L, active.originalDurationMs)
+            assertEquals("preset-tea", active.presetId)
+            assertEquals("sound-recent", active.soundId)
+
+            val untouchedTombstone = activeTimerDao.getById(recentTimer.timerId)
+            assertEquals(TimerStatus.DISMISSED, untouchedTombstone?.status)
+            assertEquals(originalUpdatedAt, untouchedTombstone?.updatedAtEpochMs)
+
+            collector.cancel()
+        }
+
+    @Test
+    fun startAdHocTimerWithSaveAsPresetCreatesSyncedPresetAndLinksTimer() = runTest(testDispatcher) {
+        val collector = startCollectingUiState()
+        advanceUntilIdle()
+
+        val sound = presetSyncController.saveCustomSound(
+            soundId = "sound-adhoc",
+            displayName = "Bell",
+            input = ByteArrayInputStream(byteArrayOf(1, 3, 5, 7)),
+        )
+        advanceUntilIdle()
+        val snapshotsBefore = transport.publishedPresetSnapshots.size
+
+        viewModel.startAdHocTimer(
+            label = "  Stretch  ",
+            durationMs = 90_000L,
+            soundId = sound.soundId,
+            saveAsPreset = true,
+        )
+        advanceUntilIdle()
+
+        val savedPreset = viewModel.uiState.value.presets.single()
+        assertEquals("Stretch", savedPreset.label)
+        assertEquals(90_000L, savedPreset.durationMs)
+        assertEquals(sound.soundId, savedPreset.soundId)
+        assertEquals(snapshotsBefore + 1, transport.publishedPresetSnapshots.size)
+
+        val startedTimer = viewModel.uiState.value.activeTimers.single()
+        assertEquals(savedPreset.presetId, startedTimer.presetId)
+        assertEquals("Stretch", startedTimer.label)
+        assertEquals(90_000L, startedTimer.originalDurationMs)
+        assertEquals(sound.soundId, startedTimer.soundId)
+        assertEquals("Saved \"Stretch\" as preset", viewModel.uiState.value.userMessage)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun saveTimerAsPresetPromotesActiveAndRecentAdHocTimersAndPreventsDuplicatePromotion() =
+        runTest(testDispatcher) {
+            val collector = startCollectingUiState()
+            advanceUntilIdle()
+
+            // Active ad-hoc timer promotion + duplicate guard
+            viewModel.startAdHocTimer(label = "Laundry", durationMs = 300_000L, soundId = null)
+            advanceUntilIdle()
+            val activeAdHoc = viewModel.uiState.value.activeTimers.single()
+            assertTrue(viewModel.uiState.value.canSaveAsPreset(activeAdHoc))
+
+            val snapshotsBefore = transport.publishedPresetSnapshots.size
+            viewModel.saveTimerAsPreset(activeAdHoc)
+            advanceUntilIdle()
+
+            val firstPreset = viewModel.uiState.value.presets.single()
+            assertEquals("Laundry", firstPreset.label)
+            assertEquals(300_000L, firstPreset.durationMs)
+            assertEquals(snapshotsBefore + 1, transport.publishedPresetSnapshots.size)
+            assertEquals("Saved \"Laundry\" as preset", viewModel.uiState.value.userMessage)
+            assertFalse(viewModel.uiState.value.canSaveAsPreset(activeAdHoc))
+
+            // Duplicate call is a no-op while created preset exists.
+            viewModel.saveTimerAsPreset(activeAdHoc)
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.presets.size)
+            assertEquals(snapshotsBefore + 1, transport.publishedPresetSnapshots.size)
+
+            // Deleting the preset re-enables saving that timer as a preset.
+            viewModel.deletePreset(firstPreset.presetId)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.canSaveAsPreset(activeAdHoc))
+
+            // Preset-linked timer cannot be saved as a preset.
+            val linkedPreset = TimerPresetEntity(
+                presetId = "existing-preset",
+                label = "Focus",
+                durationMs = 600_000L,
+                soundId = null,
+                isFavorite = false,
+                updatedAtEpochMs = nowMs,
+            )
+            presetSyncController.upsertPreset(linkedPreset)
+            val linkedTimer = timerController.startPreset(linkedPreset)
+            advanceUntilIdle()
+            val snapshotsBeforeLinked = transport.publishedPresetSnapshots.size
+            viewModel.saveTimerAsPreset(linkedTimer)
+            advanceUntilIdle()
+            assertEquals(snapshotsBeforeLinked, transport.publishedPresetSnapshots.size)
+
+            // Recent ad-hoc timer referencing a deleted sound falls back cleanly to soundId = null.
+            val sound = presetSyncController.saveCustomSound(
+                soundId = "deleted-sound",
+                displayName = "Old Bell",
+                input = ByteArrayInputStream(byteArrayOf(9, 8, 7)),
+            )
+            val recentSource = timerController.startTimer(
+                label = "Coffee",
+                durationMs = 240_000L,
+                presetId = null,
+                soundId = sound.soundId,
+            )
+            nowMs += 5_000L
+            timerController.dismissTimer(recentSource.timerId, TimerStatus.DISMISSED)
+            presetSyncController.deleteCustomSound(sound.soundId)
+            advanceUntilIdle()
+
+            val recentAdHoc = viewModel.uiState.value.recentTimers.single()
+            assertTrue(viewModel.uiState.value.canSaveAsPreset(recentAdHoc))
+            viewModel.consumeUserMessage()
+            val snapshotsBeforeRecent = transport.publishedPresetSnapshots.size
+            viewModel.saveTimerAsPreset(recentAdHoc)
+            advanceUntilIdle()
+
+            val promotedRecent = viewModel.uiState.value.presets.single { it.label == "Coffee" }
+            assertNull(promotedRecent.soundId)
+            assertEquals(240_000L, promotedRecent.durationMs)
+            assertEquals(snapshotsBeforeRecent + 1, transport.publishedPresetSnapshots.size)
+            assertEquals("Saved \"Coffee\" as preset", viewModel.uiState.value.userMessage)
+            assertFalse(viewModel.uiState.value.canSaveAsPreset(recentAdHoc))
+
+            collector.cancel()
+        }
+
     private fun TestScope.startCollectingUiState() = backgroundScope.launch {
         viewModel.uiState.collect {}
     }
@@ -302,6 +524,17 @@ class PhoneTimerViewModelTest {
         var status: PhonePermissionStatus,
     ) : PhonePermissionChecker {
         override fun check(): PhonePermissionStatus = status
+    }
+
+    private class FakeThemePreferences(
+        initial: ThemeMode = ThemeMode.SYSTEM,
+    ) : ThemePreferences {
+        private val _themeMode = MutableStateFlow(initial)
+        override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+        override fun setThemeMode(mode: ThemeMode) {
+            _themeMode.value = mode
+        }
     }
 
     private class FakeActiveTimerDao : ActiveTimerDao {
@@ -343,9 +576,30 @@ class PhoneTimerViewModelTest {
             state.value = next
         }
 
+        override fun observeRecentTimers(limit: Int): Flow<List<ActiveTimerEntity>> =
+            state.map { map ->
+                map.values
+                    .filter { it.status.isTerminal && it.originalDurationMs > 0L }
+                    .sortedWith(
+                        compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                            .thenByDescending { it.timerId },
+                    )
+                    .take(limit)
+            }
+
         override suspend fun pruneExpiredTombstones(cutoffEpochMs: Long): Int {
+            val retainedIds = state.value.values
+                .filter { it.status.isTerminal && it.originalDurationMs > 0L }
+                .sortedWith(
+                    compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                        .thenByDescending { it.timerId },
+                )
+                .take(ActiveTimerDao.DEFAULT_RECENT_TIMERS_LIMIT)
+                .mapTo(mutableSetOf()) { it.timerId }
             val remaining = state.value.filterValues {
-                !(it.status.isTerminal && it.updatedAtEpochMs < cutoffEpochMs)
+                !(it.status.isTerminal &&
+                    it.updatedAtEpochMs < cutoffEpochMs &&
+                    it.timerId !in retainedIds)
             }
             val removed = state.value.size - remaining.size
             state.value = remaining

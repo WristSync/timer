@@ -18,6 +18,7 @@ class PhoneTimerViewModelFactory(
                 presetSyncController = container.presetSyncController,
                 soundImporter = container.soundImporter,
                 permissionChecker = container.permissionChecker,
+                themePreferences = container.themePreferences,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

@@ -28,12 +28,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,6 +80,8 @@ fun ActiveTimersScreen(
     onPauseTimer: (String) -> Unit,
     onResumeTimer: (String) -> Unit,
     onRestartTimer: (String) -> Unit,
+    onRestartRecentTimer: (ActiveTimerEntity) -> Unit,
+    onSaveTimerAsPreset: (ActiveTimerEntity) -> Unit,
     onDismissTimer: (ActiveTimerEntity) -> Unit,
     onForegroundTimerExpired: (String) -> Unit,
     onQuickTimerClick: () -> Unit,
@@ -148,7 +152,9 @@ fun ActiveTimersScreen(
             item(key = "empty_active_timers") {
                 EmptyActiveTimersCard(
                     onQuickTimerClick = onQuickTimerClick,
-                    modifier = Modifier.padding(top = 48.dp),
+                    modifier = Modifier.padding(
+                        top = if (uiState.recentTimers.isEmpty()) 48.dp else 16.dp,
+                    ),
                 )
             }
         } else {
@@ -157,24 +163,54 @@ fun ActiveTimersScreen(
                 key = { it.timerId },
             ) { timer ->
                 val soundName = timer.soundId?.let { soundsById[it]?.displayName }
+                val canSaveAsPreset = uiState.canSaveAsPreset(timer)
                 if (timer.status == TimerStatus.RINGING) {
                     RingingTimerCard(
                         timer = timer,
                         soundName = soundName,
+                        canSaveAsPreset = canSaveAsPreset,
                         onStop = { onDismissTimer(timer) },
                         onRestart = { onRestartTimer(timer.timerId) },
+                        onSaveAsPreset = { onSaveTimerAsPreset(timer) },
                     )
                 } else {
                     ActiveTimerCard(
                         timer = timer,
                         soundName = soundName,
                         nowEpochMs = nowEpochMs,
+                        canSaveAsPreset = canSaveAsPreset,
                         onPause = { onPauseTimer(timer.timerId) },
                         onResume = { onResumeTimer(timer.timerId) },
                         onRestart = { onRestartTimer(timer.timerId) },
                         onDismiss = { onDismissTimer(timer) },
+                        onSaveAsPreset = { onSaveTimerAsPreset(timer) },
                     )
                 }
+            }
+        }
+
+        if (uiState.recentTimers.isNotEmpty()) {
+            item(key = "recent_divider") {
+                HorizontalDivider(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            }
+            item(key = "recent_header") {
+                Text(
+                    text = stringResource(R.string.section_recent_timers),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+            items(
+                items = uiState.recentTimers,
+                key = { "recent_${it.timerId}" },
+            ) { timer ->
+                val soundName = timer.soundId?.let { soundsById[it]?.displayName }
+                RecentTimerCard(
+                    timer = timer,
+                    soundName = soundName,
+                    canSaveAsPreset = uiState.canSaveAsPreset(timer),
+                    onRestart = { onRestartRecentTimer(timer) },
+                    onSaveAsPreset = { onSaveTimerAsPreset(timer) },
+                )
             }
         }
     }
@@ -184,8 +220,10 @@ fun ActiveTimersScreen(
 private fun RingingTimerCard(
     timer: ActiveTimerEntity,
     soundName: String?,
+    canSaveAsPreset: Boolean,
     onStop: () -> Unit,
     onRestart: () -> Unit,
+    onSaveAsPreset: () -> Unit,
 ) {
     val transition = rememberInfiniteTransition(label = "ringing_pulse")
     val pulseScale by transition.animateFloat(
@@ -296,6 +334,28 @@ private fun RingingTimerCard(
                     Text(text = stringResource(SharedR.string.timer_action_restart))
                 }
             }
+
+            if (canSaveAsPreset) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = onSaveAsPreset,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bookmark_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.action_save_as_preset))
+                    }
+                }
+            }
         }
     }
 }
@@ -305,10 +365,12 @@ private fun ActiveTimerCard(
     timer: ActiveTimerEntity,
     soundName: String?,
     nowEpochMs: Long,
+    canSaveAsPreset: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onDismiss: () -> Unit,
+    onSaveAsPreset: () -> Unit,
 ) {
     val isRunning = timer.status == TimerStatus.RUNNING
     val remainingMs = TimerDisplayCalculator.computeRemainingMs(timer, nowEpochMs)
@@ -449,6 +511,110 @@ private fun ActiveTimerCard(
                     )
                 }
             }
+
+            if (canSaveAsPreset) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onSaveAsPreset) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bookmark_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.action_save_as_preset))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentTimerCard(
+    timer: ActiveTimerEntity,
+    soundName: String?,
+    canSaveAsPreset: Boolean,
+    onRestart: () -> Unit,
+    onSaveAsPreset: () -> Unit,
+) {
+    val displayLabel = timer.label.ifBlank { stringResource(SharedR.string.timer_default_label) }
+    val metaParts = buildList {
+        add(TimerTimeFormatter.formatDuration(timer.originalDurationMs))
+        if (!soundName.isNullOrBlank()) {
+            add(soundName)
+        }
+        if (timer.originDevice == DeviceOrigin.WEAR) {
+            add(stringResource(R.string.timer_meta_from_watch))
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = metaParts.joinToString(separator = " • "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalButton(onClick = onRestart) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_replay),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(SharedR.string.timer_action_restart),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (canSaveAsPreset) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onSaveAsPreset) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bookmark_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.action_save_as_preset))
+                    }
+                }
+            }
         }
     }
 }
@@ -582,6 +748,32 @@ private fun sampleActiveTimersState(): PhoneTimerUiState {
                 updatedAtEpochMs = now,
             ),
         ),
+        recentTimers = listOf(
+            ActiveTimerEntity(
+                timerId = "r-adhoc",
+                presetId = null,
+                label = "Stretch",
+                originalDurationMs = 3 * 60_000L,
+                remainingMs = 0L,
+                endTimeEpochMs = null,
+                status = TimerStatus.DISMISSED,
+                soundId = null,
+                originDevice = DeviceOrigin.WEAR,
+                updatedAtEpochMs = now - 60_000L,
+            ),
+            ActiveTimerEntity(
+                timerId = "r-preset",
+                presetId = "p-pasta",
+                label = "Pasta",
+                originalDurationMs = 10 * 60_000L,
+                remainingMs = 0L,
+                endTimeEpochMs = null,
+                status = TimerStatus.CANCELLED,
+                soundId = "s1",
+                originDevice = DeviceOrigin.PHONE,
+                updatedAtEpochMs = now - 120_000L,
+            ),
+        ),
     )
 }
 
@@ -595,6 +787,8 @@ private fun ActiveTimersLightPreview() {
                 onPauseTimer = {},
                 onResumeTimer = {},
                 onRestartTimer = {},
+                onRestartRecentTimer = {},
+                onSaveTimerAsPreset = {},
                 onDismissTimer = {},
                 onForegroundTimerExpired = {},
                 onQuickTimerClick = {},
@@ -616,6 +810,8 @@ private fun ActiveTimersDarkPreview() {
                 onPauseTimer = {},
                 onResumeTimer = {},
                 onRestartTimer = {},
+                onRestartRecentTimer = {},
+                onSaveTimerAsPreset = {},
                 onDismissTimer = {},
                 onForegroundTimerExpired = {},
                 onQuickTimerClick = {},

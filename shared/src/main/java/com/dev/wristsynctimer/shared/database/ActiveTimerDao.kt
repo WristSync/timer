@@ -87,17 +87,47 @@ interface ActiveTimerDao {
     suspend fun upsertAll(timers: List<ActiveTimerEntity>)
 
     /**
-     * Deletes terminal tombstone rows whose `updatedAtEpochMs` is strictly older than [cutoffEpochMs].
+     * Returns up to [limit] most recently completed (`DISMISSED` or `CANCELLED`) real timers
+     * (excluding synthetic `0L`-duration tombstones created for out-of-order remote dismisses).
+     */
+    @Query(
+        """
+        SELECT * FROM active_timers
+        WHERE status IN ('DISMISSED', 'CANCELLED')
+            AND originalDurationMs > 0
+        ORDER BY updatedAtEpochMs DESC, timerId DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeRecentTimers(
+        limit: Int = DEFAULT_RECENT_TIMERS_LIMIT,
+    ): Flow<List<ActiveTimerEntity>>
+
+    /**
+     * Deletes terminal tombstone rows whose `updatedAtEpochMs` is strictly older than [cutoffEpochMs],
+     * while always retaining the 5 most recent real (`originalDurationMs > 0`) `DISMISSED`/`CANCELLED`
+     * rows for the Recent list.
      */
     @Query(
         """
         DELETE FROM active_timers
         WHERE status IN ('DISMISSED', 'CANCELLED')
             AND updatedAtEpochMs < :cutoffEpochMs
+            AND timerId NOT IN (
+                SELECT timerId FROM active_timers
+                WHERE status IN ('DISMISSED', 'CANCELLED')
+                    AND originalDurationMs > 0
+                ORDER BY updatedAtEpochMs DESC, timerId DESC
+                LIMIT 5
+            )
         """,
     )
     suspend fun pruneExpiredTombstones(cutoffEpochMs: Long): Int
 
     @Query("DELETE FROM active_timers WHERE timerId = :timerId")
     suspend fun deleteById(timerId: String)
+
+    companion object {
+        const val DEFAULT_RECENT_TIMERS_LIMIT: Int = 5
+    }
 }

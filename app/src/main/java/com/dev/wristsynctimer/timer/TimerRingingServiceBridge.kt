@@ -4,16 +4,20 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.dev.wristsynctimer.shared.database.ActiveTimerEntity
 import com.dev.wristsynctimer.shared.timer.ExactAlarmHelper
-import com.dev.wristsynctimer.shared.timer.ExactAlarmScheduleResult
 import com.dev.wristsynctimer.shared.timer.TimerRingingController
 
 /**
- * Bridges [TimerRingingController] calls to `:app`'s [RingingService], handling Android 15+
- * `BOOT_COMPLETED` `mediaPlayback` foreground-service launch restrictions via an immediate exact
- * alarm handoff to [TimerExpiredReceiver].
+ * Bridges [TimerRingingController] calls to `:app`'s [RingingService].
+ *
+ * On Android 15+, when exact-alarm permission is held, `RingingService` promotes with
+ * `FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED` so `BOOT_COMPLETED` recovery can start ringing
+ * immediately. Otherwise (or if foreground-service start is rejected), posts a fallback ringing
+ * notification immediately and schedules an exact-alarm handoff past the 20-second
+ * `BOOT_COMPLETED` temp allowlist window.
  */
 class TimerRingingServiceBridge(
     context: Context,
@@ -54,9 +58,13 @@ class TimerRingingServiceBridge(
         totalRingingCount: Int,
         isBootCompleted: Boolean,
     ) {
-        // Android 15 (API 35+) forbids launching mediaPlayback FGS directly from BOOT_COMPLETED.
-        if (isBootCompleted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            scheduleImmediateHandoffOrNotify(primaryTimer, totalRingingCount)
+        if (RingingForegroundServicePolicy.shouldDeferBootRecoveryHandoff(
+                isBootCompleted = isBootCompleted,
+                sdkInt = Build.VERSION.SDK_INT,
+                canScheduleExactAlarms = exactAlarmHelper.canScheduleExactAlarms(),
+            )
+        ) {
+            scheduleBootHandoffOrNotify(primaryTimer, totalRingingCount)
             return
         }
 
@@ -89,8 +97,9 @@ class TimerRingingServiceBridge(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 e is ForegroundServiceStartNotAllowedException
             ) {
+                Log.w(TAG, "startForegroundService denied for timer=${timer.timerId}", e)
                 if (allowExactAlarmHandoff) {
-                    scheduleImmediateHandoffOrNotify(timer, totalRingingCount)
+                    scheduleBootHandoffOrNotify(timer, totalRingingCount)
                 } else {
                     notificationHelper.notifyRingingFallback(timer, totalRingingCount)
                 }
@@ -100,13 +109,18 @@ class TimerRingingServiceBridge(
         }
     }
 
-    private fun scheduleImmediateHandoffOrNotify(
+    private fun scheduleBootHandoffOrNotify(
         timer: ActiveTimerEntity,
         totalRingingCount: Int,
     ) {
-        val result = exactAlarmHelper.scheduleTimerAlarm(timer.timerId, clock())
-        if (result == ExactAlarmScheduleResult.PERMISSION_DENIED) {
-            notificationHelper.notifyRingingFallback(timer, totalRingingCount)
-        }
+        notificationHelper.notifyRingingFallback(timer, totalRingingCount)
+        exactAlarmHelper.scheduleTimerAlarm(
+            timer.timerId,
+            clock() + RingingForegroundServicePolicy.BOOT_FGS_HANDOFF_DELAY_MS,
+        )
+    }
+
+    private companion object {
+        const val TAG = "TimerRingingBridge"
     }
 }
