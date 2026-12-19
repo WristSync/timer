@@ -9,5 +9,6 @@ class WristSyncApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = DefaultAppContainer(this)
+        container.notificationHelper.ensureNotificationChannels()
     }
 }

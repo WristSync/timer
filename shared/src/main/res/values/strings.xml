@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_active_timers_name">Active Timers</string>
+    <string name="notification_channel_active_timers_description">Live countdown and controls for running and paused timers</string>
+    <string name="notification_channel_ringing_timers_name">Ringing Timers</string>
+    <string name="notification_channel_ringing_timers_description">Full-screen alerts when timers finish</string>
+    <string name="timer_default_label">Timer</string>
+    <string name="timer_status_paused_format">Paused &#8226; %1$s</string>
+    <string name="timer_status_ringing">Time\'s up</string>
+    <string name="timer_status_ringing_multiple_format">Time\'s up (+%1$d more)</string>
+    <string name="timer_action_pause">Pause</string>
+    <string name="timer_action_resume">Resume</string>
+    <string name="timer_action_restart">Restart</string>
+    <string name="timer_action_dismiss">Dismiss</string>
+</resources>
