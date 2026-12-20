@@ -10,10 +10,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import com.dev.wristsynctimer.presentation.MainActivity
 import com.dev.wristsynctimer.shared.R as SharedR
 import com.dev.wristsynctimer.shared.database.ActiveTimerEntity
@@ -25,9 +28,14 @@ import com.dev.wristsynctimer.shared.timer.TimerTimeFormatter
 
 /**
  * Manages Wear OS (`:wear`) notification channels, version-gated permission checks,
- * active-timer chronometer notifications, and full-screen ringing notifications.
+ * active-timer chronometer notifications with Ongoing Activity chip metadata, and full-screen
+ * ringing notifications.
  */
-class NotificationHelper(context: Context) : TimerNotificationBridge {
+class NotificationHelper(
+    context: Context,
+    private val epochClock: () -> Long = System::currentTimeMillis,
+    private val elapsedRealtimeClock: () -> Long = SystemClock::elapsedRealtime,
+) : TimerNotificationBridge {
     private val applicationContext: Context = context.applicationContext
     private val notificationManager: NotificationManager = requireNotNull(
         applicationContext.getSystemService(NotificationManager::class.java),
@@ -103,7 +111,10 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
         }
 
-    fun buildActiveTimerNotification(timer: ActiveTimerEntity): Notification {
+    fun buildActiveTimerNotification(
+        timer: ActiveTimerEntity,
+        ongoingSpec: OngoingActivitySpec? = null,
+    ): Notification {
         ensureNotificationChannels()
         val displayLabel = timer.label.ifBlank {
             applicationContext.getString(SharedR.string.timer_default_label)
@@ -120,6 +131,7 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             action = TimerIntentContracts.ACTION_TIMER_DISMISS,
             timerId = timer.timerId,
         )
+        val attachOngoing = ongoingSpec != null && ongoingSpec.primaryTimer.timerId == timer.timerId
 
         val builder = NotificationCompat.Builder(
             applicationContext,
@@ -129,7 +141,7 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             .setContentTitle(displayLabel)
             .setContentIntent(contentIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setGroup(TimerNotificationContracts.GROUP_KEY_ACTIVE_TIMERS)
@@ -160,8 +172,7 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             builder
                 .setShowWhen(false)
                 .setUsesChronometer(false)
-                .setOngoing(false)
-                .setDeleteIntent(dismissIntent)
+                .setOngoing(attachOngoing)
                 .setContentText(
                     applicationContext.getString(
                         SharedR.string.timer_status_paused_format,
@@ -173,6 +184,9 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
                     applicationContext.getString(SharedR.string.timer_action_resume),
                     resumeIntent,
                 )
+            if (!attachOngoing) {
+                builder.setDeleteIntent(dismissIntent)
+            }
         }
 
         builder
@@ -186,6 +200,30 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
                 applicationContext.getString(SharedR.string.timer_action_dismiss),
                 dismissIntent,
             )
+
+        if (attachOngoing) {
+            val status = Status.forPart(
+                Status.TimerPart(
+                    ongoingSpec.timeZeroElapsedMs,
+                    ongoingSpec.pausedAtElapsedMs,
+                    ongoingSpec.totalDurationMs,
+                ),
+            )
+            val ongoingActivity = OngoingActivity.Builder(
+                applicationContext,
+                TimerNotificationContracts.activeNotificationTag(timer.timerId),
+                TimerNotificationContracts.NOTIFICATION_ID_ACTIVE_TIMER,
+                builder,
+            )
+                .setStaticIcon(SharedR.drawable.ic_notification_timer)
+                .setTouchIntent(contentIntent)
+                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                .setTitle(displayLabel)
+                .setStatus(status)
+                .setOngoingActivityId(ONGOING_ACTIVITY_ID)
+                .build()
+            ongoingActivity.apply(applicationContext)
+        }
 
         return builder.build()
     }
@@ -274,12 +312,22 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
 
         if (!hasPostNotificationsPermission()) return
 
+        val ongoingSpec = WearOngoingActivityPlanner.plan(
+            activeTimers = displayableTimers,
+            nowEpochMs = epochClock(),
+            nowElapsedRealtimeMs = elapsedRealtimeClock(),
+        )
+
         for (timer in displayableTimers) {
             val tag = TimerNotificationContracts.activeNotificationTag(timer.timerId)
+            val timerOngoingSpec = ongoingSpec?.takeIf { it.primaryTimer.timerId == timer.timerId }
             postNotificationSafely(
                 tag = tag,
                 id = TimerNotificationContracts.NOTIFICATION_ID_ACTIVE_TIMER,
-                notification = buildActiveTimerNotification(timer),
+                notification = buildActiveTimerNotification(
+                    timer = timer,
+                    ongoingSpec = timerOngoingSpec,
+                ),
             )
         }
     }
@@ -370,5 +418,9 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    companion object {
+        const val ONGOING_ACTIVITY_ID: Int = 1001
     }
 }

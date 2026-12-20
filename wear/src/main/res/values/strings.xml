@@ -1,4 +1,68 @@
 <resources>
     <string name="app_name">WristSync Timer</string>
-    <string name="hello_world">Hello, %1$s!</string>
+
+    <!-- Active timers & presets pages -->
+    <string name="watch_active_timers_title">Timers</string>
+    <string name="watch_presets_title">Presets</string>
+    <string name="watch_no_active_timers">No active timers</string>
+    <string name="watch_browse_presets">Presets</string>
+    <string name="watch_no_saved_presets">No saved presets</string>
+    <string name="watch_create_presets_on_phone">Add presets on your phone</string>
+    <string name="watch_new_timer">New timer</string>
+    <string name="watch_status_paused">Paused</string>
+    <string name="watch_allow_notifications">Allow alerts</string>
+    <string name="watch_allow_notifications_desc">Enable timer alerts and ongoing chip</string>
+
+    <!-- Controls & accessibility -->
+    <string name="watch_action_pause">Pause</string>
+    <string name="watch_action_resume">Resume</string>
+    <string name="watch_action_restart">Restart</string>
+    <string name="watch_action_dismiss">Dismiss</string>
+    <string name="watch_action_stop">Stop</string>
+    <string name="watch_action_stop_all">Stop all</string>
+    <string name="watch_action_show_all_timers">All timers</string>
+    <string name="watch_action_start">Start</string>
+    <string name="watch_action_custom">Custom</string>
+    <string name="watch_preset_start_cd">%1$s, %2$s</string>
+    <string name="watch_favorite_cd">Favorite</string>
+
+    <!-- Ringing screen -->
+    <string name="watch_ringing_more_format">+%1$d more ringing</string>
+
+    <!-- Ad-hoc launcher & custom duration picker -->
+    <string name="watch_quick_timer_title">Quick timer</string>
+    <string name="watch_quick_duration_minutes_format">%1$dm</string>
+    <string name="watch_custom_duration_title">Custom</string>
+    <string name="watch_picker_hours">Hours</string>
+    <string name="watch_picker_minutes">Minutes</string>
+    <string name="watch_picker_seconds">Seconds</string>
+    <string name="watch_picker_hours_cd">%1$d hours</string>
+    <string name="watch_picker_minutes_cd">%1$d minutes</string>
+    <string name="watch_picker_seconds_cd">%1$d seconds</string>
+
+    <!-- Tile -->
+    <string name="tile_presets_title_favorites">Favorite timers</string>
+    <string name="tile_presets_title_all">Timers</string>
+    <string name="tile_presets_empty_title">No presets</string>
+    <string name="tile_presets_empty_subtitle">Add on phone</string>
+    <string name="tile_presets_quick_timer">New timer</string>
+    <string name="tile_presets_label">Saved Timers</string>
+    <string name="tile_presets_description">Start favorite timers or launch a quick timer</string>
+
+    <!-- Complication -->
+    <string name="complication_next_timer_label">Next Timer</string>
+    <string name="complication_idle_short">--:--</string>
+    <string name="complication_idle_title">Timer</string>
+    <string name="complication_idle_long">No active timer</string>
+    <string name="complication_idle_cd">No active timer</string>
+    <string name="complication_ringing_short">00:00</string>
+    <string name="complication_ringing_title">Done</string>
+    <string name="complication_ringing_long_format">%1$s &#8226; Time\'s up</string>
+    <string name="complication_ringing_multiple_cd">%1$s finished, plus %2$d more</string>
+    <string name="complication_ringing_cd">%1$s finished</string>
+    <string name="complication_paused_title">Paused</string>
+    <string name="complication_paused_long_format">%1$s &#8226; %2$s paused</string>
+    <string name="complication_paused_cd">%1$s paused with %2$s left</string>
+    <string name="complication_running_long_format">%1$s &#8226; ^1</string>
+    <string name="complication_running_cd">%1$s running</string>
 </resources>

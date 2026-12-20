@@ -97,6 +97,38 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".tile.TimerPresetsTileService"
+            android:exported="true"
+            android:label="@string/tile_presets_label"
+            android:description="@string/tile_presets_description"
+            android:icon="@drawable/ic_notification_timer"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tile_presets_preview" />
+        </service>
+
+        <service
+            android:name=".complication.TimerComplicationDataSourceService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification_timer"
+            android:label="@string/complication_next_timer_label"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT,RANGED_VALUE" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+
         <receiver
             android:name=".timer.TimerExpiredReceiver"
             android:exported="false" />

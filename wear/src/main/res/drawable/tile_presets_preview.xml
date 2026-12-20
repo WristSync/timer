@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Round watch face background -->
+    <path
+        android:fillColor="#FF10131A"
+        android:pathData="M100,0A100,100 0,1 1,100 200A100,100 0,1 1,100 0z" />
+    <!-- Top title bar placeholder -->
+    <path
+        android:fillColor="#FFC4C9D9"
+        android:pathData="M62,28h76a4,4 0,0 1,0 8H62a4,4 0,0 1,0 -8z" />
+    <!-- Row 1 cards -->
+    <path
+        android:fillColor="#FF232836"
+        android:pathData="M34,52h60a14,14 0,0 1,14 14v24a14,14 0,0 1,-14 14H34a14,14 0,0 1,-14 -14V66a14,14 0,0 1,14 -14z" />
+    <path
+        android:fillColor="#FF232836"
+        android:pathData="M126,52h40a14,14 0,0 1,14 14v24a14,14 0,0 1,-14 14h-40a14,14 0,0 1,-14 -14V66a14,14 0,0 1,14 -14z" />
+    <!-- Card accents -->
+    <path
+        android:fillColor="#FFB9C3FF"
+        android:pathData="M38,70h34a3,3 0,0 1,0 6H38a3,3 0,0 1,0 -6z" />
+    <path
+        android:fillColor="#FFB9C3FF"
+        android:pathData="M130,70h30a3,3 0,0 1,0 6h-30a3,3 0,0 1,0 -6z" />
+    <!-- Row 2 cards -->
+    <path
+        android:fillColor="#FF232836"
+        android:pathData="M42,110h48a14,14 0,0 1,14 14v18a14,14 0,0 1,-14 14H42a14,14 0,0 1,-14 -14v-18a14,14 0,0 1,14 -14z" />
+    <path
+        android:fillColor="#FF232836"
+        android:pathData="M122,110h36a14,14 0,0 1,14 14v18a14,14 0,0 1,-14 14h-36a14,14 0,0 1,-14 -14v-18a14,14 0,0 1,14 -14z" />
+    <!-- Bottom edge button -->
+    <path
+        android:fillColor="#FFB9C3FF"
+        android:pathData="M62,164h76a14,14 0,0 1,14 14v2a14,14 0,0 1,-14 14H62a14,14 0,0 1,-14 -14v-2a14,14 0,0 1,14 -14z" />
+</vector>

@@ -40,6 +40,7 @@ class WearPresetSyncReceiver(
     private val soundFileStore: SoundFileStore,
     private val transport: SyncTransport,
     private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
+    private val onPresetsUpdated: () -> Unit = {},
 ) {
     private val syncMutex = Mutex()
     private var lastAppliedSnapshotEpochMs: Long = Long.MIN_VALUE
@@ -55,10 +56,15 @@ class WearPresetSyncReceiver(
         return onPresetSnapshotReceived(snapshot)
     }
 
-    suspend fun onPresetSnapshotReceived(snapshot: PresetSnapshot): PresetSnapshotApplyResult =
-        syncMutex.withLock {
+    suspend fun onPresetSnapshotReceived(snapshot: PresetSnapshot): PresetSnapshotApplyResult {
+        val result = syncMutex.withLock {
             applyPresetSnapshotLocked(snapshot)
         }
+        if (result.applied) {
+            onPresetsUpdated()
+        }
+        return result
+    }
 
     suspend fun onSoundAssetChanged(incoming: IncomingSoundAsset): SoundAssetApplyResult =
         syncMutex.withLock {
@@ -78,8 +84,8 @@ class WearPresetSyncReceiver(
         fileDeleted || existing != null
     }
 
-    suspend fun reconcilePresetsAndSoundsFromPeer(): WearLibraryReconcileResult =
-        syncMutex.withLock {
+    suspend fun reconcilePresetsAndSoundsFromPeer(): WearLibraryReconcileResult {
+        val result = syncMutex.withLock {
             val remoteSnapshots = transport.getRemotePresetSnapshots()
             val newestSnapshot = remoteSnapshots.mapNotNull { item ->
                 try {
@@ -131,6 +137,11 @@ class WearPresetSyncReceiver(
                 deletedFileNames = deletedFileNames,
             )
         }
+        if (result.presetSnapshotApplied) {
+            onPresetsUpdated()
+        }
+        return result
+    }
 
     private suspend fun applyPresetSnapshotLocked(
         snapshot: PresetSnapshot,

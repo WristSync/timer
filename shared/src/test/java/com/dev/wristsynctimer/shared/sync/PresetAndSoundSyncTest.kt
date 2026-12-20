@@ -419,4 +419,64 @@ class PresetAndSoundSyncTest {
         assertNull(watchStore.resolveExistingFile("s-direct.mp3"))
         assertNull(watchDb.customSoundDao.getById("s-direct"))
     }
+
+    @Test
+    fun onPresetsUpdatedCallbackFiresOnlyWhenSnapshotApplied() = runBlocking {
+        var now = 1_000L
+        var callbackCount = 0
+        val phoneDb = FakeLibraryDb()
+        val watchDb = FakeLibraryDb()
+        val phoneStore = SoundFileStore(tempFolder.newFolder("phone-cb-sounds"))
+        val watchStore = SoundFileStore(tempFolder.newFolder("watch-cb-sounds"))
+        val sharedTransport = FakeLibraryTransport("phone-node")
+
+        val phone = PhonePresetSyncController(
+            timerPresetDao = phoneDb.timerPresetDao,
+            customSoundDao = phoneDb.customSoundDao,
+            soundFileStore = phoneStore,
+            transport = sharedTransport,
+            clock = { now++ },
+        )
+        val watch = WearPresetSyncReceiver(
+            timerPresetDao = watchDb.timerPresetDao,
+            customSoundDao = watchDb.customSoundDao,
+            soundFileStore = watchStore,
+            transport = sharedTransport,
+            onPresetsUpdated = { callbackCount++ },
+        )
+
+        val malformed = watch.onPresetSnapshotJsonReceived("{not valid json")
+        assertFalse(malformed.applied)
+        assertEquals(0, callbackCount)
+
+        val applied = watch.onPresetSnapshotReceived(
+            PresetSnapshot(
+                generatedAtEpochMs = 2_000L,
+                presets = listOf(
+                    SyncedTimerPreset("p1", "Tea", 180_000L, soundId = null, isFavorite = true, updatedAtEpochMs = 2_000L),
+                ),
+                sounds = emptyList(),
+            ),
+        )
+        assertTrue(applied.applied)
+        assertEquals(1, callbackCount)
+
+        val stale = watch.onPresetSnapshotReceived(
+            PresetSnapshot(
+                generatedAtEpochMs = 1_500L,
+                presets = emptyList(),
+                sounds = emptyList(),
+            ),
+        )
+        assertFalse(stale.applied)
+        assertEquals(1, callbackCount)
+
+        now = 3_000L
+        phone.upsertPreset(
+            TimerPresetEntity("p2", "Pasta", 480_000L, soundId = null, isFavorite = false, updatedAtEpochMs = now),
+        )
+        val reconciled = watch.reconcilePresetsAndSoundsFromPeer()
+        assertTrue(reconciled.presetSnapshotApplied)
+        assertEquals(2, callbackCount)
+    }
 }

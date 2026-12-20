@@ -7,6 +7,8 @@ import com.dev.wristsynctimer.shared.database.TimerPresetDao
 import com.dev.wristsynctimer.shared.database.WristSyncDatabase
 import com.dev.wristsynctimer.shared.model.DeviceOrigin
 import androidx.room.withTransaction
+import com.dev.wristsynctimer.permissions.DefaultWatchPermissionChecker
+import com.dev.wristsynctimer.permissions.WatchPermissionChecker
 import com.dev.wristsynctimer.shared.sound.SoundFileStore
 import com.dev.wristsynctimer.shared.sync.DefaultTimerSyncPublisher
 import com.dev.wristsynctimer.shared.sync.PlayServicesWearableSyncTransport
@@ -17,6 +19,10 @@ import com.dev.wristsynctimer.shared.sync.WearPresetSyncReceiver
 import com.dev.wristsynctimer.shared.timer.ExactAlarmHelper
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
+import com.dev.wristsynctimer.shared.timer.TimerRingingController
+import com.dev.wristsynctimer.surface.DefaultWearSurfaceRefresher
+import com.dev.wristsynctimer.surface.WearSurfaceRefresher
+import com.dev.wristsynctimer.surface.WearTimerNotificationAndSurfaceBridge
 import com.dev.wristsynctimer.timer.NotificationHelper
 import com.dev.wristsynctimer.timer.TimerExpiredReceiver
 import com.dev.wristsynctimer.timer.TimerRingingServiceBridge
@@ -50,9 +56,12 @@ interface AppContainer {
     val wearableSyncTransport: PlayServicesWearableSyncTransport
     val syncTransport: SyncTransport
     val timerSyncPublisher: TimerSyncPublisher
+    val ringingController: TimerRingingController
     val timerController: LocalTimerController
     val timerSyncEngine: TimerSyncEngine
     val presetSyncReceiver: WearPresetSyncReceiver
+    val permissionChecker: WatchPermissionChecker
+    val surfaceRefresher: WearSurfaceRefresher
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -129,6 +138,17 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
+    override val surfaceRefresher: WearSurfaceRefresher by lazy {
+        DefaultWearSurfaceRefresher(applicationContext)
+    }
+
+    private val timerSurfaceBridge: WearTimerNotificationAndSurfaceBridge by lazy {
+        WearTimerNotificationAndSurfaceBridge(
+            notificationBridge = notificationHelper,
+            surfaceRefresher = surfaceRefresher,
+        )
+    }
+
     private val ringingServiceBridge: TimerRingingServiceBridge by lazy {
         TimerRingingServiceBridge(
             context = applicationContext,
@@ -137,13 +157,16 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
+    override val ringingController: TimerRingingController
+        get() = ringingServiceBridge
+
     override val timerController: LocalTimerController by lazy {
         LocalTimerController(
             activeTimerDao = activeTimerDao,
             deviceOrigin = DeviceOrigin.WEAR,
             alarmScheduler = exactAlarmHelper,
             ringingController = ringingServiceBridge,
-            notificationBridge = notificationHelper,
+            notificationBridge = timerSurfaceBridge,
             conflictResolver = timerConflictResolver,
             syncPublisher = timerSyncPublisher,
         )
@@ -165,6 +188,11 @@ class DefaultAppContainer(context: Context) : AppContainer {
             soundFileStore = soundFileStore,
             transport = syncTransport,
             runInTransaction = { block -> database.withTransaction(block) },
+            onPresetsUpdated = { surfaceRefresher.requestTileUpdate() },
         )
+    }
+
+    override val permissionChecker: WatchPermissionChecker by lazy {
+        DefaultWatchPermissionChecker(notificationHelper = notificationHelper)
     }
 }
