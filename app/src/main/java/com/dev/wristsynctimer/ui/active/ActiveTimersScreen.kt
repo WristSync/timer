@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -38,10 +39,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -73,6 +77,13 @@ import kotlinx.coroutines.delay
 
 private const val TICK_INTERVAL_MS = 200L
 private const val FOREGROUND_EXPIRY_GRACE_MS = 500L
+
+private class ActiveIdsHolder(var ids: List<String>? = null)
+
+private data class PendingScrollReveal(
+    val targetLazyIndex: Int,
+    val token: Int,
+)
 
 @Composable
 fun ActiveTimersScreen(
@@ -126,8 +137,68 @@ fun ActiveTimersScreen(
     }
 
     val soundsById = remember(uiState.customSounds) { uiState.soundsById }
+    val listState = rememberLazyListState()
+    val activeTimerIds = remember(uiState.activeTimers) { uiState.activeTimers.map { it.timerId } }
+    val headerItemCount = if (uiState.permissionStatus.hasMissingPermissions) 1 else 0
+    val previousActiveIdsRef = remember { ActiveIdsHolder() }
+    var pendingReveal by remember { mutableStateOf<PendingScrollReveal?>(null) }
+
+    SideEffect {
+        if (!uiState.isLoaded) return@SideEffect
+        val previousIds = previousActiveIdsRef.ids
+        if (previousIds == null) {
+            previousActiveIdsRef.ids = activeTimerIds
+            return@SideEffect
+        }
+        if (previousIds == activeTimerIds) return@SideEffect
+
+        val decision = ActiveTimerScrollPlanner.plan(
+            previousActiveIds = previousIds,
+            currentActiveIds = activeTimerIds,
+            headerItemCount = headerItemCount,
+            firstVisibleItemIndex = listState.firstVisibleItemIndex,
+            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+        )
+        previousActiveIdsRef.ids = activeTimerIds
+        when (decision.action) {
+            ActiveTimerScrollActionType.NONE -> Unit
+            ActiveTimerScrollActionType.SNAP_TO_INDEX -> {
+                // Runs before measure/layout and clears lastKnownFirstItemKey so LazyColumn
+                // stays at the top instead of anchoring to the shifted previous first item.
+                listState.requestScrollToItem(decision.targetLazyIndex)
+            }
+            ActiveTimerScrollActionType.REVEAL_INDEX -> {
+                val nextToken = (pendingReveal?.token ?: 0) + 1
+                pendingReveal = PendingScrollReveal(
+                    targetLazyIndex = decision.targetLazyIndex,
+                    token = nextToken,
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(pendingReveal) {
+        val request = pendingReveal ?: return@LaunchedEffect
+        // Wait for the new active timer list to be laid out before inspecting visibility.
+        withFrameNanos { }
+        val layoutInfo = listState.layoutInfo
+        val visibleBounds = layoutInfo.visibleItemsInfo.map {
+            VisibleItemBounds(index = it.index, offset = it.offset, size = it.size)
+        }
+        val alreadyVisible = ActiveTimerScrollPlanner.isTargetIndexFullyVisible(
+            targetIndex = request.targetLazyIndex,
+            visibleItems = visibleBounds,
+            viewportStartOffset = layoutInfo.viewportStartOffset,
+            viewportEndOffset = layoutInfo.viewportEndOffset,
+            afterContentPadding = layoutInfo.afterContentPadding,
+        )
+        if (!alreadyVisible && request.targetLazyIndex < layoutInfo.totalItemsCount) {
+            listState.animateScrollToItem(request.targetLazyIndex)
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
