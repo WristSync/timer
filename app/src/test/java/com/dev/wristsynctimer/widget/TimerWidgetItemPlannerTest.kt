@@ -296,6 +296,41 @@ class TimerWidgetItemPlannerTest {
     }
 
     @Test
+    fun computeChronometerBaseElapsedMs_computesOffsetAndClampsOverdueToElapsedRealtime() {
+        val running = timer(
+            id = "run",
+            status = TimerStatus.RUNNING,
+            originalDuration = 600_000L,
+            remaining = 600_000L,
+            endTime = baseNowMs + 252_000L,
+        )
+
+        val initialBase = TimerWidgetItemPlanner.computeChronometerBaseElapsedMs(
+            timer = running,
+            nowEpochMs = baseNowMs,
+            nowElapsedRealtimeMs = 50_000L,
+        )
+        assertEquals(302_000L, initialBase)
+
+        val laterBase = TimerWidgetItemPlanner.computeChronometerBaseElapsedMs(
+            timer = running,
+            nowEpochMs = baseNowMs + 10_000L,
+            nowElapsedRealtimeMs = 60_000L,
+        )
+        assertEquals(302_000L, laterBase)
+
+        val overdue = running.copy(endTimeEpochMs = baseNowMs - 5_000L)
+        assertEquals(
+            75_000L,
+            TimerWidgetItemPlanner.computeChronometerBaseElapsedMs(
+                timer = overdue,
+                nowEpochMs = baseNowMs,
+                nowElapsedRealtimeMs = 75_000L,
+            ),
+        )
+    }
+
+    @Test
     fun notificationAndWidgetBridge_delegatesToBothNotificationBridgeAndRefresher() {
         var syncedTimers: List<ActiveTimerEntity>? = null
         var refreshCount = 0

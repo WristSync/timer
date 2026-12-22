@@ -27,6 +27,16 @@ class WristSyncTimerWidgetService : RemoteViewsService() {
 
 internal class WristSyncTimerRemoteViewsFactory(
     private val context: Context,
+    private val rowLoader: suspend () -> List<WidgetTimerRow> = {
+        val container = (context.applicationContext as? WristSyncApplication)?.container
+        if (container != null) {
+            TimerWidgetItemPlanner.loadRows(container.activeTimerDao)
+        } else {
+            emptyList()
+        }
+    },
+    private val epochClock: () -> Long = System::currentTimeMillis,
+    private val elapsedRealtimeClock: () -> Long = SystemClock::elapsedRealtime,
 ) : RemoteViewsService.RemoteViewsFactory {
 
     @Volatile
@@ -35,11 +45,10 @@ internal class WristSyncTimerRemoteViewsFactory(
     override fun onCreate() = Unit
 
     override fun onDataSetChanged() {
-        val container = (context.applicationContext as? WristSyncApplication)?.container ?: return
         val identityToken = Binder.clearCallingIdentity()
         try {
             rows = runBlocking(Dispatchers.IO) {
-                TimerWidgetItemPlanner.loadRows(container.activeTimerDao)
+                rowLoader()
             }
         } finally {
             Binder.restoreCallingIdentity(identityToken)
@@ -104,16 +113,17 @@ internal class WristSyncTimerRemoteViewsFactory(
     private fun bindRunningRow(row: WidgetTimerRow): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_timer_row_running)
         val label = row.timer.label.ifBlank { context.getString(SharedR.string.timer_default_label) }
-        val remainingMs = TimerWidgetItemPlanner.computeRemainingMs(
+        val chronometerBase = TimerWidgetItemPlanner.computeChronometerBaseElapsedMs(
             timer = row.timer,
-            nowEpochMs = System.currentTimeMillis(),
+            nowEpochMs = epochClock(),
+            nowElapsedRealtimeMs = elapsedRealtimeClock(),
         )
-        val chronometerBase = SystemClock.elapsedRealtime() + remainingMs
         val openIntent = createOpenAppFillInIntent(row.timerId)
 
         views.setTextViewText(R.id.widget_timer_label, label)
-        views.setChronometer(R.id.widget_timer_chronometer, chronometerBase, null, true)
         views.setChronometerCountDown(R.id.widget_timer_chronometer, true)
+        views.setChronometer(R.id.widget_timer_chronometer, chronometerBase, null, false)
+        views.setChronometer(R.id.widget_timer_chronometer, chronometerBase, null, true)
         if (row.timer.originDevice == DeviceOrigin.WEAR) {
             views.setViewVisibility(R.id.widget_timer_meta, View.VISIBLE)
             views.setTextViewText(

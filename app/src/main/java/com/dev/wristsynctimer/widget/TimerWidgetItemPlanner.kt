@@ -129,6 +129,15 @@ object TimerWidgetItemPlanner {
         -> 0L
     }
 
+    fun computeChronometerBaseElapsedMs(
+        timer: ActiveTimerEntity,
+        nowEpochMs: Long,
+        nowElapsedRealtimeMs: Long,
+    ): Long {
+        val remainingMs = computeRemainingMs(timer = timer, nowEpochMs = nowEpochMs)
+        return nowElapsedRealtimeMs + remainingMs
+    }
+
     fun stableItemId(row: WidgetTimerRow): Long {
         val key = "${row.kind.name}:${row.timerId}"
         var hash = FNV_OFFSET_BASIS

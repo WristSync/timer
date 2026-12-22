@@ -42,7 +42,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)
 class TimerWidgetDaoAndActionTest {
 
     private lateinit var app: Application

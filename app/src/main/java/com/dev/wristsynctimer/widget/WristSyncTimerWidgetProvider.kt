@@ -3,6 +3,7 @@ package com.dev.wristsynctimer.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -11,13 +12,24 @@ import android.os.Bundle
 import android.widget.RemoteViews
 import com.dev.wristsynctimer.MainActivity
 import com.dev.wristsynctimer.R
+import com.dev.wristsynctimer.WristSyncApplication
+import com.dev.wristsynctimer.shared.database.ActiveTimerDao
+import com.dev.wristsynctimer.shared.model.TimerStatus
 import com.dev.wristsynctimer.timer.TimerActionReceiver
+import kotlinx.coroutines.launch
 
 /**
  * Scrollable phone home screen widget displaying ringing, running (live `Chronometer`),
  * paused, and recent timers with direct controls wired through [TimerActionReceiver].
  */
 class WristSyncTimerWidgetProvider : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_USER_PRESENT) {
+            refreshAllWidgets(context)
+        }
+    }
 
     override fun onUpdate(
         context: Context,
@@ -47,15 +59,19 @@ class WristSyncTimerWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        fun hasActiveWidgets(context: Context): Boolean {
+            val appContext = context.applicationContext
+            val appWidgetManager = AppWidgetManager.getInstance(appContext) ?: return false
+            val component = ComponentName(appContext, WristSyncTimerWidgetProvider::class.java)
+            return appWidgetManager.getAppWidgetIds(component).isNotEmpty()
+        }
+
         fun refreshAllWidgets(context: Context) {
             val appContext = context.applicationContext
             val appWidgetManager = AppWidgetManager.getInstance(appContext) ?: return
             val component = ComponentName(appContext, WristSyncTimerWidgetProvider::class.java)
             val appWidgetIds = appWidgetManager.getAppWidgetIds(component)
             if (appWidgetIds.isEmpty()) return
-            for (appWidgetId in appWidgetIds) {
-                updateAppWidget(appContext, appWidgetManager, appWidgetId)
-            }
             @Suppress("DEPRECATION")
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_timer_list)
         }
@@ -101,6 +117,47 @@ class WristSyncTimerWidgetProvider : AppWidgetProvider() {
             views.setPendingIntentTemplate(R.id.widget_timer_list, actionTemplatePendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+    }
+}
+
+/**
+ * Dynamically registered receiver that refreshes widget list rows when the user unlocks the phone
+ * if at least one widget is placed and at least one timer is currently `RUNNING`, recovering any
+ * `ListView` `Chronometer` paused by the launcher across screen-off/on cycles.
+ */
+internal class WidgetUserPresentReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_USER_PRESENT) return
+        val appContext = context.applicationContext
+        if (!WristSyncTimerWidgetProvider.hasActiveWidgets(appContext)) return
+        val container = (appContext as? WristSyncApplication)?.container ?: return
+        val pendingResult = goAsync()
+        container.applicationScope.launch {
+            try {
+                handleUserPresent(
+                    hasActiveWidgets = { WristSyncTimerWidgetProvider.hasActiveWidgets(appContext) },
+                    activeTimerDao = container.activeTimerDao,
+                    widgetRefresher = container.widgetRefresher,
+                )
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    companion object {
+        internal suspend fun handleUserPresent(
+            hasActiveWidgets: () -> Boolean,
+            activeTimerDao: ActiveTimerDao,
+            widgetRefresher: PhoneWidgetRefresher,
+        ) {
+            if (!hasActiveWidgets()) return
+            val hasRunningTimer = activeTimerDao.getActiveTimers()
+                .any { it.status == TimerStatus.RUNNING }
+            if (hasRunningTimer) {
+                widgetRefresher.refreshWidgets()
+            }
         }
     }
 }
