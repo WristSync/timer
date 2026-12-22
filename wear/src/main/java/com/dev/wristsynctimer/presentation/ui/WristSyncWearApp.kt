@@ -69,6 +69,8 @@ fun WristSyncWearApp(
     onStopAllRinging: () -> Unit,
     onForegroundTimerExpired: (String) -> Unit,
     createAppNotificationSettingsIntent: () -> Intent,
+    createFullScreenIntentSettingsIntent: () -> Intent?,
+    createAppDetailsSettingsIntent: () -> Intent,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,6 +104,14 @@ fun WristSyncWearApp(
             }
         } else {
             context.startActivitySafely(createAppNotificationSettingsIntent())
+        }
+    }
+
+    val openFullScreenIntentSettings: () -> Unit = {
+        val fullScreenIntent = createFullScreenIntentSettingsIntent()
+        val opened = fullScreenIntent != null && context.startActivitySafely(fullScreenIntent)
+        if (!opened) {
+            context.startActivitySafely(createAppDetailsSettingsIntent())
         }
     }
 
@@ -202,6 +212,7 @@ fun WristSyncWearApp(
                                         }
                                     },
                                     onRequestNotifications = requestNotificationsOrOpenSettings,
+                                    onOpenFullScreenIntentSettings = openFullScreenIntentSettings,
                                 )
                                 PAGE_PRESETS -> WatchPresetsPage(
                                     presets = uiState.presets,
@@ -228,12 +239,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun Context.startActivitySafely(intent: Intent) {
-    try {
-        startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        // Ignore on watch builds lacking a specific settings screen.
-    }
+private fun Context.startActivitySafely(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 @WearPreviewDevices
@@ -278,6 +290,8 @@ private fun WristSyncWearActivePreview() {
             onStopAllRinging = {},
             onForegroundTimerExpired = {},
             createAppNotificationSettingsIntent = { Intent() },
+            createFullScreenIntentSettingsIntent = { null },
+            createAppDetailsSettingsIntent = { Intent() },
         )
     }
 }

@@ -50,6 +50,15 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        if (notificationManager.getNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
+            ) != null
+        ) {
+            notificationManager.deleteNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
+            )
+        }
+
         val ringingChannel = NotificationChannel(
             TimerNotificationContracts.CHANNEL_ID_RINGING_TIMERS,
             applicationContext.getString(SharedR.string.notification_channel_ringing_timers_name),
@@ -58,9 +67,12 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             description = applicationContext.getString(
                 SharedR.string.notification_channel_ringing_timers_description,
             )
-            // RingingService owns looping USAGE_ALARM audio & vibration to prevent double sound.
+            // RingingService owns looping USAGE_ALARM audio & alarm vibration; null sound with a
+            // minimal 1ms vibration pattern keeps the channel heads-up-eligible on unlocked
+            // screens without double-playing audio.
             setSound(null, null)
-            enableVibration(false)
+            enableVibration(true)
+            vibrationPattern = RINGING_CHANNEL_VIBRATION_PATTERN.copyOf()
             setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
@@ -224,7 +236,7 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openIntent)
             .setFullScreenIntent(openIntent, true)
 
@@ -370,5 +382,9 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    companion object {
+        internal val RINGING_CHANNEL_VIBRATION_PATTERN: LongArray = longArrayOf(0L, 1L)
     }
 }

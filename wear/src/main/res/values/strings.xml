@@ -12,6 +12,8 @@
     <string name="watch_status_paused">Paused</string>
     <string name="watch_allow_notifications">Allow alerts</string>
     <string name="watch_allow_notifications_desc">Enable timer alerts and ongoing chip</string>
+    <string name="watch_allow_full_screen_alerts">Full-screen alerts</string>
+    <string name="watch_allow_full_screen_alerts_desc">Allow ringing screen in Settings</string>
 
     <!-- Controls & accessibility -->
     <string name="watch_action_pause">Pause</string>

@@ -58,6 +58,15 @@ class NotificationHelper(
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        if (notificationManager.getNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
+            ) != null
+        ) {
+            notificationManager.deleteNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
+            )
+        }
+
         val ringingChannel = NotificationChannel(
             TimerNotificationContracts.CHANNEL_ID_RINGING_TIMERS,
             applicationContext.getString(SharedR.string.notification_channel_ringing_timers_name),
@@ -66,9 +75,12 @@ class NotificationHelper(
             description = applicationContext.getString(
                 SharedR.string.notification_channel_ringing_timers_description,
             )
-            // RingingService owns looping USAGE_ALARM audio & vibration to prevent double sound.
+            // RingingService owns looping USAGE_ALARM audio & alarm vibration; null sound with a
+            // minimal 1ms vibration pattern keeps the channel heads-up-eligible on unlocked
+            // screens without double-playing audio.
             setSound(null, null)
-            enableVibration(false)
+            enableVibration(true)
+            vibrationPattern = RINGING_CHANNEL_VIBRATION_PATTERN.copyOf()
             setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
@@ -110,6 +122,12 @@ class NotificationHelper(
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
         }
+
+    fun createAppDetailsSettingsIntent(): Intent =
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", applicationContext.packageName, null),
+        )
 
     fun buildActiveTimerNotification(
         timer: ActiveTimerEntity,
@@ -249,6 +267,7 @@ class NotificationHelper(
             timerId = timerId,
             openRinging = true,
         )
+        val fullScreenPendingIntent = createRingingFullScreenPendingIntent(timerId = timerId)
 
         val builder = NotificationCompat.Builder(
             applicationContext,
@@ -262,9 +281,86 @@ class NotificationHelper(
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openIntent)
-            .setFullScreenIntent(openIntent, true)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+
+        if (!timerId.isNullOrBlank()) {
+            val dismissIntent = createActionPendingIntent(
+                action = TimerIntentContracts.ACTION_TIMER_DISMISS,
+                timerId = timerId,
+            )
+            val restartIntent = createActionPendingIntent(
+                action = TimerIntentContracts.ACTION_TIMER_RESTART,
+                timerId = timerId,
+            )
+            builder
+                .addAction(
+                    0,
+                    applicationContext.getString(SharedR.string.timer_action_dismiss),
+                    dismissIntent,
+                )
+                .addAction(
+                    0,
+                    applicationContext.getString(SharedR.string.timer_action_restart),
+                    restartIntent,
+                )
+        }
+
+        val ongoingActivity = OngoingActivity.Builder(
+            applicationContext,
+            TimerNotificationContracts.NOTIFICATION_ID_RINGING,
+            builder,
+        )
+            .setStaticIcon(SharedR.drawable.ic_notification_timer)
+            .setTouchIntent(openIntent)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setTitle(displayLabel)
+            .setStatus(Status.forPart(Status.TextPart(statusText)))
+            .setOngoingActivityId(RINGING_ONGOING_ACTIVITY_ID)
+            .build()
+        ongoingActivity.apply(applicationContext)
+
+        return builder.build()
+    }
+
+    fun buildRingingAlertNotification(
+        timerId: String?,
+        label: String,
+        totalRingingCount: Int,
+    ): Notification {
+        ensureNotificationChannels()
+        val displayLabel = label.ifBlank {
+            applicationContext.getString(SharedR.string.timer_default_label)
+        }
+        val statusText = if (totalRingingCount > 1) {
+            applicationContext.getString(
+                SharedR.string.timer_status_ringing_multiple_format,
+                totalRingingCount - 1,
+            )
+        } else {
+            applicationContext.getString(SharedR.string.timer_status_ringing)
+        }
+        val openIntent = createOpenAppPendingIntent(
+            timerId = timerId,
+            openRinging = true,
+        )
+        val fullScreenPendingIntent = createRingingFullScreenPendingIntent(timerId = timerId)
+
+        val builder = NotificationCompat.Builder(
+            applicationContext,
+            TimerNotificationContracts.CHANNEL_ID_RINGING_TIMERS,
+        )
+            .setSmallIcon(SharedR.drawable.ic_notification_timer)
+            .setContentTitle(displayLabel)
+            .setContentText(statusText)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
 
         if (!timerId.isNullOrBlank()) {
             val dismissIntent = createActionPendingIntent(
@@ -312,11 +408,16 @@ class NotificationHelper(
 
         if (!hasPostNotificationsPermission()) return
 
-        val ongoingSpec = WearOngoingActivityPlanner.plan(
-            activeTimers = displayableTimers,
-            nowEpochMs = epochClock(),
-            nowElapsedRealtimeMs = elapsedRealtimeClock(),
-        )
+        val hasRingingTimers = activeTimers.any { it.status == TimerStatus.RINGING }
+        val ongoingSpec = if (hasRingingTimers) {
+            null
+        } else {
+            WearOngoingActivityPlanner.plan(
+                activeTimers = displayableTimers,
+                nowEpochMs = epochClock(),
+                nowElapsedRealtimeMs = elapsedRealtimeClock(),
+            )
+        }
 
         for (timer in displayableTimers) {
             val tag = TimerNotificationContracts.activeNotificationTag(timer.timerId)
@@ -346,8 +447,35 @@ class NotificationHelper(
         )
     }
 
+    fun notifyRingingAlert(timer: ActiveTimerEntity, totalRingingCount: Int) {
+        notifyRingingAlert(
+            timerId = timer.timerId,
+            label = timer.label,
+            totalRingingCount = totalRingingCount,
+        )
+    }
+
+    fun notifyRingingAlert(timerId: String?, label: String, totalRingingCount: Int) {
+        if (!hasPostNotificationsPermission()) return
+        val notification = buildRingingAlertNotification(
+            timerId = timerId,
+            label = label,
+            totalRingingCount = totalRingingCount,
+        )
+        postNotificationSafely(
+            tag = null,
+            id = NOTIFICATION_ID_RINGING_ALERT,
+            notification = notification,
+        )
+    }
+
+    fun cancelRingingAlertNotification() {
+        notificationManager.cancel(NOTIFICATION_ID_RINGING_ALERT)
+    }
+
     fun notifyRingingFallback(timer: ActiveTimerEntity, totalRingingCount: Int) {
         notifyRinging(timer, totalRingingCount)
+        notifyRingingAlert(timer, totalRingingCount)
     }
 
     fun notifyRingingFallback(timerId: String?, label: String, totalRingingCount: Int) {
@@ -362,10 +490,12 @@ class NotificationHelper(
             id = TimerNotificationContracts.NOTIFICATION_ID_RINGING,
             notification = notification,
         )
+        notifyRingingAlert(timerId, label, totalRingingCount)
     }
 
     fun cancelRingingNotification() {
         notificationManager.cancel(TimerNotificationContracts.NOTIFICATION_ID_RINGING)
+        notificationManager.cancel(NOTIFICATION_ID_RINGING_ALERT)
     }
 
     private fun postNotificationSafely(tag: String?, id: Int, notification: Notification) {
@@ -386,7 +516,9 @@ class NotificationHelper(
 
     private fun createOpenAppPendingIntent(timerId: String?, openRinging: Boolean): PendingIntent {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (!timerId.isNullOrBlank()) {
                 data = TimerIntentContracts.timerActionDataUri(
                     action = if (openRinging) "open_ringing" else "open_timer",
@@ -400,7 +532,30 @@ class NotificationHelper(
         }
         return PendingIntent.getActivity(
             applicationContext,
-            0,
+            REQUEST_CODE_OPEN_APP,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun createRingingFullScreenPendingIntent(timerId: String?): PendingIntent {
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            if (!timerId.isNullOrBlank()) {
+                data = TimerIntentContracts.timerActionDataUri(
+                    action = "full_screen_ringing",
+                    timerId = timerId,
+                )
+                putExtra(TimerIntentContracts.EXTRA_TIMER_ID, timerId)
+            }
+            putExtra(TimerIntentContracts.EXTRA_OPEN_RINGING, true)
+        }
+        return PendingIntent.getActivity(
+            applicationContext,
+            REQUEST_CODE_FULL_SCREEN_RINGING,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -422,5 +577,10 @@ class NotificationHelper(
 
     companion object {
         const val ONGOING_ACTIVITY_ID: Int = 1001
+        const val RINGING_ONGOING_ACTIVITY_ID: Int = 1002
+        const val NOTIFICATION_ID_RINGING_ALERT: Int = 1002
+        private const val REQUEST_CODE_OPEN_APP = 0
+        private const val REQUEST_CODE_FULL_SCREEN_RINGING = 1
+        internal val RINGING_CHANNEL_VIBRATION_PATTERN: LongArray = longArrayOf(0L, 1L)
     }
 }

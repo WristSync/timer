@@ -53,7 +53,10 @@ class WatchTimerViewModelTest {
         activeTimerDao = FakeActiveTimerDao()
         presetDao = FakeTimerPresetDao()
         permissionChecker = FakeWatchPermissionChecker(
-            WatchPermissionStatus(needsPostNotifications = true),
+            WatchPermissionStatus(
+                needsPostNotifications = true,
+                needsFullScreenIntentSettings = true,
+            ),
         )
         permissionGrantedSyncCount = 0
         timerController = LocalTimerController(
@@ -216,16 +219,21 @@ class WatchTimerViewModelTest {
         val collector = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.permissionStatus.needsPostNotifications)
+        assertTrue(viewModel.uiState.value.permissionStatus.needsFullScreenIntentSettings)
         assertEquals(0, permissionGrantedSyncCount)
 
         viewModel.refreshPermissions()
         advanceUntilIdle()
         assertEquals(0, permissionGrantedSyncCount)
 
-        permissionChecker.status = WatchPermissionStatus(needsPostNotifications = false)
+        permissionChecker.status = WatchPermissionStatus(
+            needsPostNotifications = false,
+            needsFullScreenIntentSettings = false,
+        )
         viewModel.refreshPermissions()
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.permissionStatus.needsPostNotifications)
+        assertFalse(viewModel.uiState.value.permissionStatus.needsFullScreenIntentSettings)
         assertEquals(1, permissionGrantedSyncCount)
 
         viewModel.refreshPermissions()

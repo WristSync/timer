@@ -79,6 +79,7 @@ fun WatchActiveTimersPage(
     onOpenNewTimer: () -> Unit,
     onBrowsePresets: () -> Unit,
     onRequestNotifications: () -> Unit,
+    onOpenFullScreenIntentSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -183,6 +184,46 @@ fun WatchActiveTimersPage(
                         secondaryLabel = {
                             Text(
                                 text = stringResource(R.string.watch_allow_notifications_desc),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_notifications_active),
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                        },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                            .minimumVerticalContentPadding(
+                                ButtonDefaults.minimumVerticalListContentPadding,
+                            ),
+                        transformation = SurfaceTransformation(transformationSpec),
+                    )
+                }
+            }
+
+            if (uiState.permissionStatus.needsFullScreenIntentSettings) {
+                item(key = "full_screen_intent_permission_prompt") {
+                    FilledTonalButton(
+                        onClick = onOpenFullScreenIntentSettings,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.watch_allow_full_screen_alerts),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        secondaryLabel = {
+                            Text(
+                                text = stringResource(R.string.watch_allow_full_screen_alerts_desc),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

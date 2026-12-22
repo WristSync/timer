@@ -52,12 +52,13 @@ class MainActivity : ComponentActivity() {
                 launchedOverLockScreen = savedInstanceState.getBoolean(STATE_LAUNCHED_LOCKED, false),
             )
             ringingLaunchState.value = restored
-            if (restored.showFullScreenOverlay || restored.launchedOverLockScreen) {
-                applyLockScreenFlags(enabled = true)
-            }
         } else {
             handleLaunchIntent(intent)
         }
+        applyLockScreenFlags(
+            enabled = ringingLaunchState.value.showFullScreenOverlay ||
+                ringingLaunchState.value.launchedOverLockScreen,
+        )
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
                 val hasRinging = uiState.ringingTimers.isNotEmpty()
                 if (hasRinging) {
                     applyLockScreenFlags(enabled = true)
+                    container.notificationHelper.cancelRingingAlertNotification()
                 } else {
                     applyLockScreenFlags(enabled = false)
                     val shouldFinish = launchState.launchedOverLockScreen && keyguardManager.isKeyguardLocked
@@ -117,6 +119,8 @@ class MainActivity : ComponentActivity() {
                     onStopAllRinging = viewModel::stopAllRingingTimers,
                     onForegroundTimerExpired = viewModel::onForegroundTimerExpired,
                     createAppNotificationSettingsIntent = container.notificationHelper::createAppNotificationSettingsIntent,
+                    createFullScreenIntentSettingsIntent = container.notificationHelper::createFullScreenIntentSettingsIntent,
+                    createAppDetailsSettingsIntent = container.notificationHelper::createAppDetailsSettingsIntent,
                 )
             }
         }

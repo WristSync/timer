@@ -71,6 +71,7 @@ class RingingService : Service() {
             ?.coerceAtLeast(1)
             ?: 1
         val forceReplaceAudio = action != TimerIntentContracts.ACTION_RINGING_UPDATE
+        val isStartAction = shouldPostRingingAlert(action)
 
         val initialNotification = container.notificationHelper.buildRingingNotification(
             timerId = requestedTimerId,
@@ -106,6 +107,9 @@ class RingingService : Service() {
                 ?: ringingTimers.first()
 
             container.notificationHelper.notifyRinging(targetTimer, ringingTimers.size)
+            if (isStartAction) {
+                container.notificationHelper.notifyRingingAlert(targetTimer, ringingTimers.size)
+            }
 
             val shouldStartOrReplace = targetTimer.timerId != currentTimerId ||
                 (forceReplaceAudio && !audioController.isPlaying)
@@ -217,5 +221,9 @@ class RingingService : Service() {
             Intent(context, RingingService::class.java).apply {
                 action = TimerIntentContracts.ACTION_RINGING_STOP
             }
+
+        internal fun shouldPostRingingAlert(action: String?): Boolean =
+            action != TimerIntentContracts.ACTION_RINGING_UPDATE &&
+                action != TimerIntentContracts.ACTION_RINGING_STOP
     }
 }
