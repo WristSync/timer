@@ -31,6 +31,7 @@ fun PermissionBanners(
     onOpenExactAlarmSettings: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPromotedNotificationsSettings: () -> Unit = {},
 ) {
     if (!status.hasMissingPermissions) return
 
@@ -62,6 +63,16 @@ fun PermissionBanners(
                 onActionClick = onOpenFullScreenIntentSettings,
             )
         }
+        if (status.needsPromotedNotificationsSettings) {
+            PermissionBannerCard(
+                title = stringResource(R.string.permission_promoted_notifications_title),
+                body = stringResource(R.string.permission_promoted_notifications_body),
+                actionLabel = stringResource(R.string.permission_action_open_settings),
+                onActionClick = onOpenPromotedNotificationsSettings,
+                iconRes = R.drawable.ic_nav_timers,
+                isSubtle = true,
+            )
+        }
     }
 }
 
@@ -71,12 +82,22 @@ private fun PermissionBannerCard(
     body: String,
     actionLabel: String,
     onActionClick: () -> Unit,
+    iconRes: Int = R.drawable.ic_warning,
+    isSubtle: Boolean = false,
 ) {
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = if (isSubtle) {
+                MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                MaterialTheme.colorScheme.tertiaryContainer
+            },
+            contentColor = if (isSubtle) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            },
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -87,7 +108,7 @@ private fun PermissionBannerCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_warning),
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 modifier = Modifier.size(22.dp),
             )

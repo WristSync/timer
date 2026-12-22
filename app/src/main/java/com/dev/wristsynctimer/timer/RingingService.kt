@@ -64,6 +64,8 @@ class RingingService : Service() {
             return START_NOT_STICKY
         }
 
+        container.soundPreviewPlayer.stop()
+
         val requestedTimerId = intent?.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID)
         val requestedLabel = intent?.getStringExtra(TimerIntentContracts.EXTRA_TIMER_LABEL)
             ?.takeIf { it.isNotBlank() }
@@ -111,6 +113,7 @@ class RingingService : Service() {
             val shouldStartOrReplace = targetTimer.timerId != currentTimerId ||
                 (forceReplaceAudio && !audioController.isPlaying)
             if (shouldStartOrReplace) {
+                container.soundPreviewPlayer.stop()
                 currentTimerId = targetTimer.timerId
                 audioController.startOrReplaceRinging(targetTimer.soundId)
             }

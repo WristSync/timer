@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stopwatch crown cap & stem -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50.6,23.9L57.4,23.9A1.6,1.6 0 0,1 59.0,25.5A1.6,1.6 0 0,1 57.4,27.1L50.6,27.1A1.6,1.6 0 0,1 49.0,25.5A1.6,1.6 0 0,1 50.6,23.9Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M52.4,26.9L55.6,26.9L55.6,33.6L52.4,33.6Z" />
+
+    <!-- Upper opposing sync arc & right arrowhead -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32.37,49.80A22.5,22.5 0 0,1 75.63,49.80"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M76.62,53.26L78.65,45.81L71.34,47.91Z" />
+
+    <!-- Lower opposing sync arc & left arrowhead -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M75.63,62.20A22.5,22.5 0 0,1 32.37,62.20"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31.38,58.74L29.35,66.19L36.66,64.09Z" />
+
+    <!-- Cardinal dial ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,38.5L54,41.0M54,71.0L54,73.5M69.0,56L71.5,56M36.5,56L39.0,56"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.0" />
+
+    <!-- Timer hand & center pivot -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,56L62.84,47.16"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,52.8A3.2,3.2 0 1,0 54,59.2A3.2,3.2 0 1,0 54,52.8Z" />
+</vector>

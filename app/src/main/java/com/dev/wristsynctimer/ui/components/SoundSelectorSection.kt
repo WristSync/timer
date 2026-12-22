@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -37,6 +38,8 @@ fun SoundSelectorSection(
     onSelectSound: (String?) -> Unit,
     onImportClick: () -> Unit,
     modifier: Modifier = Modifier,
+    previewingSoundId: String? = null,
+    onToggleSoundPreview: (CustomSoundEntity) -> Unit = {},
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -89,6 +92,8 @@ fun SoundSelectorSection(
                     SoundRadioRow(
                         title = sound.displayName,
                         selected = selectedSoundId == sound.soundId,
+                        isPreviewing = previewingSoundId == sound.soundId,
+                        onTogglePreview = { onToggleSoundPreview(sound) },
                         onClick = { onSelectSound(sound.soundId) },
                     )
                 }
@@ -102,13 +107,20 @@ private fun SoundRadioRow(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
+    isPreviewing: Boolean = false,
+    onTogglePreview: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(
+                start = 12.dp,
+                end = if (onTogglePreview != null) 4.dp else 12.dp,
+                top = if (onTogglePreview != null) 2.dp else 10.dp,
+                bottom = if (onTogglePreview != null) 2.dp else 10.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -132,6 +144,28 @@ private fun SoundRadioRow(
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        if (onTogglePreview != null) {
+            IconButton(onClick = onTogglePreview) {
+                Icon(
+                    painter = painterResource(
+                        if (isPreviewing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                    ),
+                    contentDescription = stringResource(
+                        if (isPreviewing) {
+                            R.string.cd_pause_sound_preview
+                        } else {
+                            R.string.cd_play_sound_preview
+                        },
+                    ),
+                    tint = if (isPreviewing) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +60,13 @@ fun AdHocTimerSheet(
         saveAsPreset: Boolean,
     ) -> Unit,
     onDismiss: () -> Unit,
+    previewingSoundId: String? = null,
+    onToggleSoundPreview: (CustomSoundEntity) -> Unit = {},
+    onStopSoundPreview: () -> Unit = {},
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopSoundPreview() }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var hours by remember { mutableIntStateOf(0) }
     var minutes by remember { mutableIntStateOf(5) }
@@ -113,6 +120,8 @@ fun AdHocTimerSheet(
                 isImportingSound = isImportingSound,
                 onSelectSound = onSelectedSoundChange,
                 onImportClick = onImportSoundClick,
+                previewingSoundId = previewingSoundId,
+                onToggleSoundPreview = onToggleSoundPreview,
             )
 
             Row(

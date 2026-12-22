@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +66,12 @@ fun PresetsScreen(
     onImportSoundClick: () -> Unit,
     onDeleteSound: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onToggleSoundPreview: (CustomSoundEntity) -> Unit = {},
+    onStopSoundPreview: () -> Unit = {},
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopSoundPreview() }
+    }
     val soundsById = remember(uiState.customSounds) { uiState.soundsById }
     var presetPendingDelete by remember { mutableStateOf<TimerPresetEntity?>(null) }
     var soundPendingDelete by remember { mutableStateOf<CustomSoundEntity?>(null) }
@@ -181,6 +187,8 @@ fun PresetsScreen(
                     presetUsageCount = presetCount,
                     activeTimerUsageCount = activeTimerCount,
                     canDelete = canDelete,
+                    isPreviewing = uiState.previewingSoundId == sound.soundId,
+                    onTogglePreview = { onToggleSoundPreview(sound) },
                     onDeleteClick = { soundPendingDelete = sound },
                 )
             }
@@ -362,6 +370,8 @@ private fun CustomSoundCard(
     presetUsageCount: Int,
     activeTimerUsageCount: Int,
     canDelete: Boolean,
+    isPreviewing: Boolean,
+    onTogglePreview: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val usageParts = buildList {
@@ -415,6 +425,25 @@ private fun CustomSoundCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onTogglePreview) {
+                Icon(
+                    painter = painterResource(
+                        if (isPreviewing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                    ),
+                    contentDescription = stringResource(
+                        if (isPreviewing) {
+                            R.string.cd_pause_sound_preview
+                        } else {
+                            R.string.cd_play_sound_preview
+                        },
+                    ),
+                    tint = if (isPreviewing) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
             IconButton(

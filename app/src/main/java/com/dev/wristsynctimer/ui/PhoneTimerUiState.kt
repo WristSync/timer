@@ -19,6 +19,7 @@ data class PhoneTimerUiState(
     val promotedTimerIds: Set<String> = emptySet(),
     val presets: List<TimerPresetEntity> = emptyList(),
     val customSounds: List<CustomSoundEntity> = emptyList(),
+    val previewingSoundId: String? = null,
     val permissionStatus: PhonePermissionStatus = PhonePermissionStatus(),
     val isImportingSound: Boolean = false,
     val userMessage: String? = null,

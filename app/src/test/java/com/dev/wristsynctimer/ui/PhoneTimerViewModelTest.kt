@@ -24,6 +24,8 @@ import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
 import com.dev.wristsynctimer.shared.timer.TimerNotificationBridge
 import com.dev.wristsynctimer.shared.timer.TimerRingingController
 import com.dev.wristsynctimer.sound.PhoneSoundImporter
+import com.dev.wristsynctimer.sound.SoundPreviewBackend
+import com.dev.wristsynctimer.sound.SoundPreviewPlayer
 import com.dev.wristsynctimer.ui.theme.ThemeMode
 import com.dev.wristsynctimer.ui.theme.ThemePreferences
 import java.io.ByteArrayInputStream
@@ -65,6 +67,8 @@ class PhoneTimerViewModelTest {
     private lateinit var transport: FakeSyncTransport
     private lateinit var permissionChecker: FakePermissionChecker
     private lateinit var themePreferences: FakeThemePreferences
+    private lateinit var previewBackend: FakeSoundPreviewBackend
+    private lateinit var soundPreviewPlayer: SoundPreviewPlayer
     private lateinit var timerController: LocalTimerController
     private lateinit var presetSyncController: PhonePresetSyncController
     private lateinit var viewModel: PhoneTimerViewModel
@@ -85,6 +89,11 @@ class PhoneTimerViewModelTest {
             PhonePermissionStatus(needsPostNotifications = true),
         )
         themePreferences = FakeThemePreferences()
+        previewBackend = FakeSoundPreviewBackend()
+        soundPreviewPlayer = SoundPreviewPlayer(
+            soundFileStore = soundFileStore,
+            backend = previewBackend,
+        )
         timerController = LocalTimerController(
             activeTimerDao = activeTimerDao,
             deviceOrigin = DeviceOrigin.PHONE,
@@ -107,6 +116,7 @@ class PhoneTimerViewModelTest {
             soundImporter = FailingSoundImporter,
             permissionChecker = permissionChecker,
             themePreferences = themePreferences,
+            soundPreviewPlayer = soundPreviewPlayer,
             ioDispatcher = testDispatcher,
             clock = { nowMs },
             uuidProvider = { "preset-${nextId++}" },
@@ -489,8 +499,67 @@ class PhoneTimerViewModelTest {
             collector.cancel()
         }
 
+    @Test
+    fun soundPreviewUpdatesUiStateStopsOnDeleteAndReportsFailure() = runTest(testDispatcher) {
+        val collector = startCollectingUiState()
+        advanceUntilIdle()
+
+        val sound = presetSyncController.saveCustomSound(
+            soundId = "sound-preview",
+            displayName = "Chime",
+            input = ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
+        )
+        advanceUntilIdle()
+
+        viewModel.toggleSoundPreview(sound)
+        advanceUntilIdle()
+        assertEquals(sound.soundId, viewModel.uiState.value.previewingSoundId)
+
+        // Deleting an unused previewed sound stops preview cleanly.
+        viewModel.deleteCustomSound(sound.soundId)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.previewingSoundId)
+        assertNull(soundDao.getById(sound.soundId))
+
+        // Stopping manually clears active preview.
+        val secondSound = presetSyncController.saveCustomSound(
+            soundId = "sound-preview-2",
+            displayName = "Bell",
+            input = ByteArrayInputStream(byteArrayOf(5, 6, 7, 8)),
+        )
+        advanceUntilIdle()
+        viewModel.toggleSoundPreview(secondSound)
+        advanceUntilIdle()
+        assertEquals(secondSound.soundId, viewModel.uiState.value.previewingSoundId)
+
+        viewModel.stopSoundPreview()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.previewingSoundId)
+
+        // Backend failure emits a user message.
+        previewBackend.shouldStartSucceed = false
+        viewModel.toggleSoundPreview(secondSound)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.previewingSoundId)
+        assertEquals("Could not play \"Bell\"", viewModel.uiState.value.userMessage)
+
+        collector.cancel()
+    }
+
     private fun TestScope.startCollectingUiState() = backgroundScope.launch {
         viewModel.uiState.collect {}
+    }
+
+    private class FakeSoundPreviewBackend : SoundPreviewBackend {
+        var shouldStartSucceed: Boolean = true
+
+        override fun start(
+            file: File,
+            onCompletion: () -> Unit,
+            onError: () -> Unit,
+        ): Boolean = shouldStartSucceed
+
+        override fun stopAndRelease() = Unit
     }
 
     private object NoOpAlarmScheduler : TimerAlarmScheduler {

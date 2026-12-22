@@ -130,10 +130,13 @@ class MainActivity : ComponentActivity() {
                     onDeletePreset = viewModel::deletePreset,
                     onImportSound = viewModel::importCustomSound,
                     onDeleteSound = viewModel::deleteCustomSound,
+                    onToggleSoundPreview = viewModel::toggleSoundPreview,
+                    onStopSoundPreview = viewModel::stopSoundPreview,
                     onConsumeUserMessage = viewModel::consumeUserMessage,
                     createExactAlarmSettingsIntent = container.exactAlarmHelper::createRequestExactAlarmPermissionIntent,
                     createFullScreenIntentSettingsIntent = container.notificationHelper::createFullScreenIntentSettingsIntent,
                     createAppNotificationSettingsIntent = container.notificationHelper::createAppNotificationSettingsIntent,
+                    createPromotedNotificationsSettingsIntent = container.notificationHelper::createPromotedNotificationsSettingsIntent,
                 )
             }
         }

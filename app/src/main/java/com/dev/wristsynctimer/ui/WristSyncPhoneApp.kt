@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -108,10 +109,13 @@ fun WristSyncPhoneApp(
     onDeletePreset: (String) -> Unit,
     onImportSound: (android.net.Uri, onImported: ((CustomSoundEntity) -> Unit)?) -> Unit,
     onDeleteSound: (String) -> Unit,
+    onToggleSoundPreview: (CustomSoundEntity) -> Unit,
+    onStopSoundPreview: () -> Unit,
     onConsumeUserMessage: () -> Unit,
     createExactAlarmSettingsIntent: () -> Intent?,
     createFullScreenIntentSettingsIntent: () -> Intent?,
     createAppNotificationSettingsIntent: () -> Intent,
+    createPromotedNotificationsSettingsIntent: () -> Intent,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -180,12 +184,25 @@ fun WristSyncPhoneApp(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                onRefreshPermissions()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> onRefreshPermissions()
+                Lifecycle.Event.ON_STOP -> onStopSoundPreview()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(destination) {
+        onStopSoundPreview()
+    }
+
+    val hasRingingTimers = uiState.ringingTimers.isNotEmpty()
+    LaunchedEffect(hasRingingTimers) {
+        if (hasRingingTimers) {
+            onStopSoundPreview()
+        }
     }
 
     LaunchedEffect(uiState.userMessage) {
@@ -343,6 +360,14 @@ fun WristSyncPhoneApp(
                                 createFullScreenIntentSettingsIntent()
                                     ?.let(context::startActivitySafely)
                             },
+                            onOpenPromotedNotificationsSettings = {
+                                val promotionIntent = createPromotedNotificationsSettingsIntent()
+                                if (!context.startActivitySafely(promotionIntent) &&
+                                    promotionIntent.action != Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                ) {
+                                    context.startActivitySafely(createAppNotificationSettingsIntent())
+                                }
+                            },
                         )
                     }
                     PhoneDestination.PRESETS -> {
@@ -366,6 +391,8 @@ fun WristSyncPhoneApp(
                             },
                             onImportSoundClick = { launchSoundPicker(SoundImportTarget.NONE) },
                             onDeleteSound = onDeleteSound,
+                            onToggleSoundPreview = onToggleSoundPreview,
+                            onStopSoundPreview = onStopSoundPreview,
                         )
                     }
                 }
@@ -385,6 +412,9 @@ fun WristSyncPhoneApp(
                     destination = PhoneDestination.ACTIVE_TIMERS
                 },
                 onDismiss = { showAdHocSheet = false },
+                previewingSoundId = uiState.previewingSoundId,
+                onToggleSoundPreview = onToggleSoundPreview,
+                onStopSoundPreview = onStopSoundPreview,
             )
         }
 
@@ -405,6 +435,9 @@ fun WristSyncPhoneApp(
                     showPresetSheet = false
                     editingPreset = null
                 },
+                previewingSoundId = uiState.previewingSoundId,
+                onToggleSoundPreview = onToggleSoundPreview,
+                onStopSoundPreview = onStopSoundPreview,
             )
         }
 
@@ -560,12 +593,12 @@ private enum class SoundImportTarget {
     PRESET_SHEET,
 }
 
-private fun Context.startActivitySafely(intent: Intent) {
-    try {
-        startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        // Device lacks a Settings handler for this intent.
-    }
+private fun Context.startActivitySafely(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    // Device lacks a Settings handler for this intent.
+    false
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

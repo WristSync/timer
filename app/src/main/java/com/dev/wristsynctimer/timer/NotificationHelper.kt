@@ -110,12 +110,31 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             null
         }
 
+    fun canPostPromotedNotifications(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            notificationManager.canPostPromotedNotifications()
+        } else {
+            true
+        }
+
     fun createAppNotificationSettingsIntent(): Intent =
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
         }
 
-    fun buildActiveTimerNotification(timer: ActiveTimerEntity): Notification {
+    fun createPromotedNotificationsSettingsIntent(): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
+            }
+        } else {
+            createAppNotificationSettingsIntent()
+        }
+
+    fun buildActiveTimerNotification(
+        timer: ActiveTimerEntity,
+        promoteAsLiveUpdate: Boolean = false,
+    ): Notification {
         ensureNotificationChannels()
         val displayLabel = timer.label.ifBlank {
             applicationContext.getString(SharedR.string.timer_default_label)
@@ -158,6 +177,9 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
                 .setOngoing(true)
+                .setRequestPromotedOngoing(
+                    promoteAsLiveUpdate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA,
+                )
                 .addAction(
                     0,
                     applicationContext.getString(SharedR.string.timer_action_pause),
@@ -173,6 +195,7 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
                 .setShowWhen(false)
                 .setUsesChronometer(false)
                 .setOngoing(false)
+                .setRequestPromotedOngoing(false)
                 .setDeleteIntent(dismissIntent)
                 .setContentText(
                     applicationContext.getString(
@@ -318,12 +341,16 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
 
         if (!hasPostNotificationsPermission()) return
 
+        val primaryRunningTimerId = selectPrimaryRunningTimerId(displayableTimers)
         for (timer in displayableTimers) {
             val tag = TimerNotificationContracts.activeNotificationTag(timer.timerId)
             postNotificationSafely(
                 tag = tag,
                 id = TimerNotificationContracts.NOTIFICATION_ID_ACTIVE_TIMER,
-                notification = buildActiveTimerNotification(timer),
+                notification = buildActiveTimerNotification(
+                    timer = timer,
+                    promoteAsLiveUpdate = timer.timerId == primaryRunningTimerId,
+                ),
             )
         }
     }
@@ -435,5 +462,16 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
     companion object {
         private const val REQUEST_CODE_DISMISS_ALL_RINGING = 2
         internal val RINGING_CHANNEL_VIBRATION_PATTERN: LongArray = longArrayOf(0L, 1L)
+
+        internal fun selectPrimaryRunningTimerId(
+            activeTimers: List<ActiveTimerEntity>,
+        ): String? = activeTimers
+            .asSequence()
+            .filter { it.status == TimerStatus.RUNNING && it.endTimeEpochMs != null }
+            .minWithOrNull(
+                compareBy<ActiveTimerEntity> { requireNotNull(it.endTimeEpochMs) }
+                    .thenBy { it.timerId },
+            )
+            ?.timerId
     }
 }

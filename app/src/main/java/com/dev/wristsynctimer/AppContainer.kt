@@ -21,6 +21,7 @@ import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
 import com.dev.wristsynctimer.shared.timer.TimerRingingController
 import com.dev.wristsynctimer.sound.ContentResolverSoundImporter
 import com.dev.wristsynctimer.sound.PhoneSoundImporter
+import com.dev.wristsynctimer.sound.SoundPreviewPlayer
 import com.dev.wristsynctimer.timer.NotificationHelper
 import com.dev.wristsynctimer.timer.TimerExpiredReceiver
 import com.dev.wristsynctimer.timer.TimerRingingServiceBridge
@@ -64,6 +65,7 @@ interface AppContainer {
     val timerSyncEngine: TimerSyncEngine
     val presetSyncController: PhonePresetSyncController
     val soundImporter: PhoneSoundImporter
+    val soundPreviewPlayer: SoundPreviewPlayer
     val permissionChecker: PhonePermissionChecker
     val themePreferences: ThemePreferences
     val widgetRefresher: PhoneWidgetRefresher
@@ -200,6 +202,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
             context = applicationContext,
             presetSyncController = presetSyncController,
         )
+    }
+
+    override val soundPreviewPlayer: SoundPreviewPlayer by lazy {
+        SoundPreviewPlayer(soundFileStore = soundFileStore)
     }
 
     override val permissionChecker: PhonePermissionChecker by lazy {

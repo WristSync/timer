@@ -100,6 +100,7 @@ fun ActiveTimersScreen(
     onOpenExactAlarmSettings: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPromotedNotificationsSettings: () -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -215,6 +216,7 @@ fun ActiveTimersScreen(
                     onRequestNotifications = onRequestNotifications,
                     onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                     onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
+                    onOpenPromotedNotificationsSettings = onOpenPromotedNotificationsSettings,
                 )
             }
         }

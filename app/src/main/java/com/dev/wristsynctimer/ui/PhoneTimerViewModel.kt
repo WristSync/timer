@@ -12,6 +12,8 @@ import com.dev.wristsynctimer.shared.model.TimerStatus
 import com.dev.wristsynctimer.shared.sync.PhonePresetSyncController
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.sound.PhoneSoundImporter
+import com.dev.wristsynctimer.sound.SoundPreviewPlayer
+import com.dev.wristsynctimer.sound.SoundPreviewToggleResult
 import com.dev.wristsynctimer.ui.theme.ThemeMode
 import com.dev.wristsynctimer.ui.theme.ThemePreferences
 import java.util.UUID
@@ -36,6 +38,7 @@ class PhoneTimerViewModel(
     private val soundImporter: PhoneSoundImporter,
     private val permissionChecker: PhonePermissionChecker,
     private val themePreferences: ThemePreferences,
+    private val soundPreviewPlayer: SoundPreviewPlayer? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
     private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
@@ -45,6 +48,7 @@ class PhoneTimerViewModel(
     private val isImportingSoundFlow = MutableStateFlow(false)
     private val userMessageFlow = MutableStateFlow<String?>(null)
     private val promotedPresetByTimerIdFlow = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val emptyPreviewingSoundIdFlow = MutableStateFlow<String?>(null)
     private val savingPresetTimerIds = mutableSetOf<String>()
 
     private val localUiFlow = combine(
@@ -52,14 +56,19 @@ class PhoneTimerViewModel(
         isImportingSoundFlow,
         userMessageFlow,
         themePreferences.themeMode,
-        promotedPresetByTimerIdFlow,
-    ) { permissionStatus, isImporting, message, themeMode, promotedPresetByTimerId ->
+        combine(
+            promotedPresetByTimerIdFlow,
+            soundPreviewPlayer?.previewingSoundId ?: emptyPreviewingSoundIdFlow,
+            ::Pair,
+        ),
+    ) { permissionStatus, isImporting, message, themeMode, (promotedPresetByTimerId, previewingSoundId) ->
         LocalUiFlags(
             permissionStatus = permissionStatus,
             isImportingSound = isImporting,
             userMessage = message,
             themeMode = themeMode,
             promotedPresetByTimerId = promotedPresetByTimerId,
+            previewingSoundId = previewingSoundId,
         )
     }
 
@@ -81,6 +90,7 @@ class PhoneTimerViewModel(
             promotedTimerIds = activePromotedTimerIds,
             presets = presets,
             customSounds = customSounds,
+            previewingSoundId = localFlags.previewingSoundId,
             permissionStatus = localFlags.permissionStatus,
             isImportingSound = localFlags.isImportingSound,
             userMessage = localFlags.userMessage,
@@ -328,6 +338,17 @@ class PhoneTimerViewModel(
         }
     }
 
+    fun toggleSoundPreview(sound: CustomSoundEntity) {
+        val player = soundPreviewPlayer ?: return
+        if (player.togglePreview(sound) == SoundPreviewToggleResult.FAILED) {
+            userMessageFlow.value = "Could not play \"${sound.displayName}\""
+        }
+    }
+
+    fun stopSoundPreview() {
+        soundPreviewPlayer?.stop()
+    }
+
     fun deleteCustomSound(soundId: String) {
         val currentState = uiState.value
         val sound = currentState.soundsById[soundId]
@@ -341,6 +362,7 @@ class PhoneTimerViewModel(
                 "Remove this sound from presets and active timers before deleting."
             return
         }
+        soundPreviewPlayer?.stopIfPlaying(soundId)
         viewModelScope.launch {
             withContext(ioDispatcher) {
                 presetSyncController.deleteCustomSound(soundId)
@@ -352,6 +374,10 @@ class PhoneTimerViewModel(
 
     fun consumeUserMessage() {
         userMessageFlow.value = null
+    }
+
+    override fun onCleared() {
+        soundPreviewPlayer?.release()
     }
 
     private suspend fun resolveValidSoundId(soundId: String?): String? {
@@ -366,6 +392,7 @@ class PhoneTimerViewModel(
         val userMessage: String?,
         val themeMode: ThemeMode,
         val promotedPresetByTimerId: Map<String, String>,
+        val previewingSoundId: String?,
     )
 
     private companion object {

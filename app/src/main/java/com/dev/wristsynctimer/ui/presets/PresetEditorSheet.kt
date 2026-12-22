@@ -20,6 +20,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,13 @@ fun PresetEditorSheet(
         soundId: String?,
     ) -> Unit,
     onDismiss: () -> Unit,
+    previewingSoundId: String? = null,
+    onToggleSoundPreview: (CustomSoundEntity) -> Unit = {},
+    onStopSoundPreview: () -> Unit = {},
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopSoundPreview() }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initialParts = remember(editingPreset) {
         TimerDisplayCalculator.splitDurationMs(editingPreset?.durationMs ?: DEFAULT_PRESET_DURATION_MS)
@@ -139,6 +146,8 @@ fun PresetEditorSheet(
                 isImportingSound = isImportingSound,
                 onSelectSound = onSelectedSoundChange,
                 onImportClick = onImportSoundClick,
+                previewingSoundId = previewingSoundId,
+                onToggleSoundPreview = onToggleSoundPreview,
             )
 
             Button(

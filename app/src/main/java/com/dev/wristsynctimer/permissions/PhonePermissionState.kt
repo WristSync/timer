@@ -7,9 +7,13 @@ data class PhonePermissionStatus(
     val needsPostNotifications: Boolean = false,
     val needsExactAlarmSettings: Boolean = false,
     val needsFullScreenIntentSettings: Boolean = false,
+    val needsPromotedNotificationsSettings: Boolean = false,
 ) {
     val hasMissingPermissions: Boolean
-        get() = needsPostNotifications || needsExactAlarmSettings || needsFullScreenIntentSettings
+        get() = needsPostNotifications ||
+            needsExactAlarmSettings ||
+            needsFullScreenIntentSettings ||
+            needsPromotedNotificationsSettings
 }
 
 interface PhonePermissionChecker {
@@ -20,9 +24,14 @@ class DefaultPhonePermissionChecker(
     private val notificationHelper: NotificationHelper,
     private val exactAlarmHelper: ExactAlarmHelper,
 ) : PhonePermissionChecker {
-    override fun check(): PhonePermissionStatus = PhonePermissionStatus(
-        needsPostNotifications = notificationHelper.requiresPostNotificationsPermissionRequest(),
-        needsExactAlarmSettings = exactAlarmHelper.requiresExactAlarmPermissionSettings(),
-        needsFullScreenIntentSettings = !notificationHelper.canUseFullScreenIntent(),
-    )
+    override fun check(): PhonePermissionStatus {
+        val needsPostNotifications = notificationHelper.requiresPostNotificationsPermissionRequest()
+        return PhonePermissionStatus(
+            needsPostNotifications = needsPostNotifications,
+            needsExactAlarmSettings = exactAlarmHelper.requiresExactAlarmPermissionSettings(),
+            needsFullScreenIntentSettings = !notificationHelper.canUseFullScreenIntent(),
+            needsPromotedNotificationsSettings = !needsPostNotifications &&
+                !notificationHelper.canPostPromotedNotifications(),
+        )
+    }
 }

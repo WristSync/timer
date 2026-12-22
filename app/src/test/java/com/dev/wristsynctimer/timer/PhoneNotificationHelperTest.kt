@@ -5,8 +5,12 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import com.dev.wristsynctimer.shared.database.ActiveTimerEntity
+import com.dev.wristsynctimer.shared.model.DeviceOrigin
+import com.dev.wristsynctimer.shared.model.TimerStatus
 import com.dev.wristsynctimer.shared.timer.TimerIntentContracts
 import com.dev.wristsynctimer.shared.timer.TimerNotificationContracts
 import org.junit.Assert.assertArrayEquals
@@ -24,7 +28,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)
 class PhoneNotificationHelperTest {
 
     private lateinit var app: Application
@@ -145,4 +149,197 @@ class PhoneNotificationHelperTest {
         assertEquals(TimerIntentContracts.ACTION_TIMER_RESTART, restartIntent.action)
         assertEquals("timer-2", restartIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
     }
+
+    @Test
+    @Config(sdk = [36], application = Application::class)
+    fun liveUpdatesPromotesOnlySoonestRunningTimerOnApi36AndUsesLowImportanceChannel() {
+        helper.ensureNotificationChannels()
+        val activeChannel = notificationManager.getNotificationChannel(
+            TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS,
+        )
+        assertNotNull(activeChannel)
+        requireNotNull(activeChannel)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, activeChannel.importance)
+        assertNotEquals(NotificationManager.IMPORTANCE_MIN, activeChannel.importance)
+
+        val now = 1_700_000_000_000L
+        val runningSoon = sampleActiveTimer(
+            timerId = "timer-soon",
+            label = "Tea",
+            status = TimerStatus.RUNNING,
+            remainingMs = 10_000L,
+            endTimeEpochMs = now + 10_000L,
+        )
+        val runningLater = sampleActiveTimer(
+            timerId = "timer-later",
+            label = "Laundry",
+            status = TimerStatus.RUNNING,
+            remainingMs = 60_000L,
+            endTimeEpochMs = now + 60_000L,
+        )
+        val paused = sampleActiveTimer(
+            timerId = "timer-paused",
+            label = "Stretch",
+            status = TimerStatus.PAUSED,
+            remainingMs = 30_000L,
+            endTimeEpochMs = null,
+        )
+
+        helper.syncActiveTimerNotifications(listOf(runningLater, paused, runningSoon))
+
+        val soonNotification = findActiveNotification("timer-soon")
+        assertNotNull(soonNotification)
+        requireNotNull(soonNotification)
+        assertEquals(TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS, soonNotification.channelId)
+        assertTrue((soonNotification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertEquals(0, soonNotification.flags and Notification.FLAG_GROUP_SUMMARY)
+        assertTrue(
+            soonNotification.extras.getBoolean(
+                NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
+                false,
+            ),
+        )
+        assertTrue(soonNotification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false))
+        assertTrue(
+            soonNotification.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false),
+        )
+        assertTrue(soonNotification.extras.getBoolean(Notification.EXTRA_SHOW_WHEN, false))
+        assertEquals(runningSoon.endTimeEpochMs, soonNotification.`when`)
+        assertFalse(soonNotification.extras.getBoolean(Notification.EXTRA_COLORIZED, false))
+        @Suppress("DEPRECATION")
+        assertNull(soonNotification.contentView)
+        @Suppress("DEPRECATION")
+        assertNull(soonNotification.bigContentView)
+
+        val laterNotification = findActiveNotification("timer-later")
+        assertNotNull(laterNotification)
+        requireNotNull(laterNotification)
+        assertTrue((laterNotification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertFalse(
+            laterNotification.extras.getBoolean(
+                NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
+                false,
+            ),
+        )
+
+        val pausedNotification = findActiveNotification("timer-paused")
+        assertNotNull(pausedNotification)
+        requireNotNull(pausedNotification)
+        assertEquals(0, pausedNotification.flags and Notification.FLAG_ONGOING_EVENT)
+        assertFalse(
+            pausedNotification.extras.getBoolean(
+                NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
+                false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], application = Application::class)
+    fun syncActiveTimerNotificationsDemotesWhenPausedAndCancelsWhenDismissedOnApi36() {
+        val timer = sampleActiveTimer(
+            timerId = "timer-1",
+            label = "Pasta",
+            status = TimerStatus.RUNNING,
+            remainingMs = 45_000L,
+            endTimeEpochMs = 1_700_000_045_000L,
+        )
+
+        helper.syncActiveTimerNotifications(listOf(timer))
+        val runningNotification = findActiveNotification("timer-1")
+        assertNotNull(runningNotification)
+        requireNotNull(runningNotification)
+        assertTrue(
+            runningNotification.extras.getBoolean(
+                NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
+                false,
+            ),
+        )
+
+        helper.syncActiveTimerNotifications(
+            listOf(
+                timer.copy(
+                    status = TimerStatus.PAUSED,
+                    remainingMs = 20_000L,
+                    endTimeEpochMs = null,
+                ),
+            ),
+        )
+        val pausedNotification = findActiveNotification("timer-1")
+        assertNotNull(pausedNotification)
+        requireNotNull(pausedNotification)
+        assertEquals(0, pausedNotification.flags and Notification.FLAG_ONGOING_EVENT)
+        assertFalse(
+            pausedNotification.extras.getBoolean(
+                NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
+                false,
+            ),
+        )
+
+        helper.syncActiveTimerNotifications(emptyList())
+        assertNull(findActiveNotification("timer-1"))
+    }
+
+    @Test
+    @Config(sdk = [36], application = Application::class)
+    fun createPromotedNotificationsSettingsIntentUsesPromotionActionOnApi36() {
+        val intent = helper.createPromotedNotificationsSettingsIntent()
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS, intent.action)
+        assertEquals(app.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+    }
+
+    @Test
+    fun buildActiveTimerNotificationDoesNotRequestPromotionOnApi35() {
+        val timer = sampleActiveTimer(
+            timerId = "timer-api35",
+            label = "Eggs",
+            status = TimerStatus.RUNNING,
+            remainingMs = 300_000L,
+            endTimeEpochMs = 1_700_000_300_000L,
+        )
+
+        val notification = helper.buildActiveTimerNotification(
+            timer = timer,
+            promoteAsLiveUpdate = true,
+        )
+        assertTrue((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertFalse(
+            notification.extras.getBoolean(
+                NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
+                false,
+            ),
+        )
+        assertTrue(helper.canPostPromotedNotifications())
+        assertEquals(
+            Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            helper.createPromotedNotificationsSettingsIntent().action,
+        )
+    }
+
+    private fun findActiveNotification(timerId: String): Notification? {
+        val expectedTag = TimerNotificationContracts.activeNotificationTag(timerId)
+        return notificationManager.activeNotifications.firstOrNull {
+            it.id == TimerNotificationContracts.NOTIFICATION_ID_ACTIVE_TIMER &&
+                it.tag == expectedTag
+        }?.notification
+    }
+
+    private fun sampleActiveTimer(
+        timerId: String,
+        label: String,
+        status: TimerStatus,
+        remainingMs: Long,
+        endTimeEpochMs: Long?,
+    ): ActiveTimerEntity = ActiveTimerEntity(
+        timerId = timerId,
+        presetId = null,
+        label = label,
+        originalDurationMs = 60_000L,
+        remainingMs = remainingMs,
+        endTimeEpochMs = endTimeEpochMs,
+        status = status,
+        soundId = null,
+        originDevice = DeviceOrigin.PHONE,
+        updatedAtEpochMs = 1_700_000_000_000L,
+    )
 }

@@ -80,6 +80,8 @@
         <item quantity="other">Used by %1$d presets</item>
     </plurals>
     <string name="sound_usage_active_timer">In use by active timer</string>
+    <string name="cd_play_sound_preview">Preview sound</string>
+    <string name="cd_pause_sound_preview">Stop sound preview</string>
     <string name="cd_delete_sound">Delete custom sound</string>
     <string name="delete_sound_title">Delete custom sound?</string>
     <string name="delete_sound_message">\"%1$s\" will be removed from both phone and watch.</string>
@@ -92,6 +94,8 @@
     <string name="permission_exact_alarm_body">Allow exact alarms in Settings so timers ring right on time.</string>
     <string name="permission_full_screen_title">Full-screen alerts off</string>
     <string name="permission_full_screen_body">Enable full-screen alerts in Settings so ringing timers pop up on the lock screen.</string>
+    <string name="permission_promoted_notifications_title">Live status bar chip off</string>
+    <string name="permission_promoted_notifications_body">Allow Live Updates in Settings to show running timer countdowns in the status bar.</string>
     <string name="permission_action_open_settings">Open Settings</string>
 
     <!-- Theme -->
