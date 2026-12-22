@@ -105,4 +105,20 @@
     <string name="action_save_as_preset">Save as preset</string>
     <string name="field_save_as_preset_title">Save as preset</string>
     <string name="field_save_as_preset_subtitle">Keep in Presets and sync to your watch</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_label">WristSync Timers</string>
+    <string name="widget_description">Scrollable live countdowns for active, ringing, and recent timers.</string>
+    <string name="widget_action_open">Open</string>
+    <string name="widget_empty_title">No timers yet</string>
+    <string name="widget_empty_subtitle">Tap to start a timer or launch a preset.</string>
+    <string name="widget_recent_meta_format">Recent &#8226; %1$s</string>
+    <string name="widget_recent_meta_watch_format">Recent &#8226; %1$s &#8226; From Watch</string>
+    <string name="widget_ringing_meta_format">Time\'s up &#8226; %1$s</string>
+    <string name="widget_ringing_meta_watch_format">Time\'s up &#8226; %1$s &#8226; From Watch</string>
+    <string name="widget_paused_watch_status">Paused &#8226; From Watch</string>
+    <string name="widget_preview_running_label">Laundry</string>
+    <string name="widget_preview_running_time">14:32</string>
+    <string name="widget_preview_recent_label">Stretch</string>
+    <string name="widget_preview_recent_meta">Recent &#8226; 05:00</string>
 </resources>

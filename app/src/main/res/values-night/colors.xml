@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widget (Dark) -->
+    <color name="widget_surface">#FF141822</color>
+    <color name="widget_surface_border">#FF343A4B</color>
+    <color name="widget_header_icon_bg">#FF28358B</color>
+    <color name="widget_header_icon_tint">#FFE0E4FF</color>
+    <color name="widget_text_primary">#FFE6E9F2</color>
+    <color name="widget_text_secondary">#FFB8BFD1</color>
+    <color name="widget_accent">#FFB9C3FF</color>
+    <color name="widget_row_running_bg">#FF202534</color>
+    <color name="widget_row_running_border">#FF353D54</color>
+    <color name="widget_row_paused_bg">#FF2E2419</color>
+    <color name="widget_row_paused_border">#FF5E4323</color>
+    <color name="widget_paused_accent">#FFFFB870</color>
+    <color name="widget_row_recent_bg">#FF1B202C</color>
+    <color name="widget_row_recent_border">#FF2E3444</color>
+    <color name="widget_row_ringing_bg">#FF5C1014</color>
+    <color name="widget_row_ringing_border">#FFFFB4AB</color>
+    <color name="widget_ringing_text">#FFFFDAD6</color>
+    <color name="widget_btn_primary_bg">#FFB9C3FF</color>
+    <color name="widget_btn_primary_fg">#FF152578</color>
+    <color name="widget_btn_tonal_bg">#FF303850</color>
+    <color name="widget_btn_tonal_fg">#FFE0E4FF</color>
+    <color name="widget_btn_neutral_bg">#FF2B3142</color>
+    <color name="widget_btn_neutral_fg">#FFD0D5E4</color>
+    <color name="widget_btn_ringing_stop_bg">#FFFFB4AB</color>
+    <color name="widget_btn_ringing_stop_fg">#FF690005</color>
+    <color name="widget_btn_ringing_restart_bg">#FF7A2227</color>
+    <color name="widget_btn_ringing_restart_fg">#FFFFDAD6</color>
+    <color name="widget_ripple">#33B9C3FF</color>
+    <color name="widget_ripple_on_accent">#33000000</color>
+</resources>

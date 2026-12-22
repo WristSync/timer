@@ -26,6 +26,9 @@ import com.dev.wristsynctimer.timer.TimerExpiredReceiver
 import com.dev.wristsynctimer.timer.TimerRingingServiceBridge
 import com.dev.wristsynctimer.ui.theme.SharedPreferencesThemePreferences
 import com.dev.wristsynctimer.ui.theme.ThemePreferences
+import com.dev.wristsynctimer.widget.DefaultPhoneWidgetRefresher
+import com.dev.wristsynctimer.widget.PhoneTimerNotificationAndWidgetBridge
+import com.dev.wristsynctimer.widget.PhoneWidgetRefresher
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.MessageClient
@@ -63,6 +66,7 @@ interface AppContainer {
     val soundImporter: PhoneSoundImporter
     val permissionChecker: PhonePermissionChecker
     val themePreferences: ThemePreferences
+    val widgetRefresher: PhoneWidgetRefresher
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -147,6 +151,17 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
+    override val widgetRefresher: PhoneWidgetRefresher by lazy {
+        DefaultPhoneWidgetRefresher(applicationContext)
+    }
+
+    private val timerNotificationAndWidgetBridge: PhoneTimerNotificationAndWidgetBridge by lazy {
+        PhoneTimerNotificationAndWidgetBridge(
+            notificationBridge = notificationHelper,
+            widgetRefresher = widgetRefresher,
+        )
+    }
+
     override val ringingController: TimerRingingController
         get() = ringingServiceBridge
 
@@ -156,7 +171,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
             deviceOrigin = DeviceOrigin.PHONE,
             alarmScheduler = exactAlarmHelper,
             ringingController = ringingServiceBridge,
-            notificationBridge = notificationHelper,
+            notificationBridge = timerNotificationAndWidgetBridge,
             conflictResolver = timerConflictResolver,
             syncPublisher = timerSyncPublisher,
         )
