@@ -5,6 +5,8 @@ import com.dev.wristsynctimer.shared.database.ActiveTimerEntity
 import com.dev.wristsynctimer.shared.database.TimerPresetEntity
 import com.dev.wristsynctimer.shared.model.DeviceOrigin
 import com.dev.wristsynctimer.shared.model.TimerStatus
+import com.dev.wristsynctimer.shared.sync.TimerActionPayload
+import com.dev.wristsynctimer.shared.sync.TimerSyncPublisher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -180,6 +182,16 @@ class LocalTimerControllerTest {
         }
     }
 
+    private class FakeSyncPublisher : TimerSyncPublisher {
+        val publishedActions = mutableListOf<TimerActionPayload>()
+
+        override suspend fun publishLocalAction(action: TimerActionPayload) {
+            publishedActions.add(action)
+        }
+
+        override suspend fun publishStateSnapshot(force: Boolean) = Unit
+    }
+
     private fun fixture(initialNow: Long = 1_700_000_000_000L): Fixture {
         var now = initialNow
         var seq = 0
@@ -187,6 +199,7 @@ class LocalTimerControllerTest {
         val alarms = FakeAlarmScheduler()
         val ringing = FakeRingingController()
         val notifications = FakeNotificationBridge()
+        val syncPublisher = FakeSyncPublisher()
         val resolver = TimerConflictResolver(uuidProvider = { "uuid-${++seq}" })
         val controller = LocalTimerController(
             activeTimerDao = dao,
@@ -196,6 +209,7 @@ class LocalTimerControllerTest {
             notificationBridge = notifications,
             conflictResolver = resolver,
             clock = { now },
+            syncPublisher = syncPublisher,
         )
         return Fixture(
             controller = controller,
@@ -203,6 +217,7 @@ class LocalTimerControllerTest {
             alarms = alarms,
             ringing = ringing,
             notifications = notifications,
+            syncPublisher = syncPublisher,
             setNow = { now = it },
             getNow = { now },
         )
@@ -214,6 +229,7 @@ class LocalTimerControllerTest {
         val alarms: FakeAlarmScheduler,
         val ringing: FakeRingingController,
         val notifications: FakeNotificationBridge,
+        val syncPublisher: FakeSyncPublisher,
         val setNow: (Long) -> Unit,
         val getNow: () -> Long,
     )
@@ -458,4 +474,43 @@ class LocalTimerControllerTest {
         assertEquals(now + 120_000L, f.alarms.scheduled[future.timerId])
         assertEquals(1, f.ringing.stopCount)
     }
+
+    @Test
+    fun dismissAllRingingTimers_dismissesAllRingingStopsRingingOnceAndPreservesRunningTimers() =
+        runBlocking {
+            val f = fixture(1_000_000L)
+            val timerA = f.controller.startTimer("A", 30_000L)
+            val timerB = f.controller.startTimer("B", 35_000L)
+            val timerC = f.controller.startTimer("C", 60_000L)
+
+            f.setNow(1_030_000L)
+            f.controller.onTimerExpired(timerA.timerId)
+            f.setNow(1_035_000L)
+            f.controller.onTimerExpired(timerB.timerId)
+            f.syncPublisher.publishedActions.clear()
+
+            f.setNow(1_040_000L)
+            val dismissed = f.controller.dismissAllRingingTimers()
+
+            assertEquals(setOf(timerA.timerId, timerB.timerId), dismissed.map { it.timerId }.toSet())
+            assertTrue(dismissed.all { it.status == TimerStatus.DISMISSED })
+            assertEquals(TimerStatus.DISMISSED, f.dao.getById(timerA.timerId)?.status)
+            assertEquals(TimerStatus.DISMISSED, f.dao.getById(timerB.timerId)?.status)
+            assertEquals(TimerStatus.RUNNING, f.dao.getById(timerC.timerId)?.status)
+            assertEquals(1, f.ringing.stopCount)
+            assertTrue(f.ringing.updates.isEmpty())
+            assertEquals(listOf(timerC.timerId), f.notifications.lastSynced.map { it.timerId })
+
+            val publishedDismisses = f.syncPublisher.publishedActions
+                .filterIsInstance<TimerActionPayload.Dismiss>()
+            assertEquals(
+                setOf(timerA.timerId, timerB.timerId),
+                publishedDismisses.map { it.timerId }.toSet(),
+            )
+            assertTrue(publishedDismisses.all { it.terminalStatus == TimerStatus.DISMISSED })
+
+            val repeated = f.controller.dismissAllRingingTimers()
+            assertTrue(repeated.isEmpty())
+            assertEquals(2, f.ringing.stopCount)
+        }
 }

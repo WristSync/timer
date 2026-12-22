@@ -286,6 +286,45 @@ class LocalTimerController(
         return outcome.first
     }
 
+    suspend fun dismissAllRingingTimers(): List<ActiveTimerEntity> {
+        val outcome = mutex.withLock {
+            val activeTimers = activeTimerDao.getActiveTimers()
+            val ringingTimers = activeTimers.filter { it.status == TimerStatus.RINGING }
+            if (ringingTimers.isEmpty()) {
+                ringingController.stopRinging()
+                notificationBridge.syncActiveTimerNotifications(activeTimers)
+                return@withLock emptyList()
+            }
+
+            val now = clock()
+            val dismissedPairs = ringingTimers.map { ringing ->
+                alarmScheduler.cancelTimerAlarm(ringing.timerId)
+                val dismissed = ringing.copy(
+                    remainingMs = 0L,
+                    endTimeEpochMs = null,
+                    status = TimerStatus.DISMISSED,
+                    updatedAtEpochMs = now,
+                )
+                val dismissAction = TimerActionPayload.Dismiss(
+                    timerId = dismissed.timerId,
+                    terminalStatus = TimerStatus.DISMISSED,
+                    originDevice = deviceOrigin,
+                    sentAtEpochMs = now,
+                )
+                dismissed to dismissAction
+            }
+            activeTimerDao.upsertAll(dismissedPairs.map { it.first })
+            val remainingActive = activeTimerDao.getActiveTimers()
+            ringingController.stopRinging()
+            notificationBridge.syncActiveTimerNotifications(remainingActive)
+            dismissedPairs
+        }
+        for ((_, dismissAction) in outcome) {
+            syncPublisher.publishLocalAction(dismissAction)
+        }
+        return outcome.map { it.first }
+    }
+
     suspend fun onTimerExpired(timerId: String): TimerExpirationOutcome {
         val (outcome, shouldPublishSnapshot) = mutex.withLock {
             val existing = activeTimerDao.getById(timerId)

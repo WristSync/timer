@@ -59,12 +59,12 @@
     <string name="complication_idle_cd">No active timer</string>
     <string name="complication_ringing_short">00:00</string>
     <string name="complication_ringing_title">Done</string>
-    <string name="complication_ringing_long_format">%1$s &#8226; Time\'s up</string>
+    <string name="complication_ringing_long_format">00:00 &#8226; %1$s</string>
     <string name="complication_ringing_multiple_cd">%1$s finished, plus %2$d more</string>
     <string name="complication_ringing_cd">%1$s finished</string>
     <string name="complication_paused_title">Paused</string>
-    <string name="complication_paused_long_format">%1$s &#8226; %2$s paused</string>
+    <string name="complication_paused_long_format">%1$s &#8226; %2$s</string>
     <string name="complication_paused_cd">%1$s paused with %2$s left</string>
-    <string name="complication_running_long_format">%1$s &#8226; ^1</string>
+    <string name="complication_running_long_format">^1 &#8226; %1$s</string>
     <string name="complication_running_cd">%1$s running</string>
 </resources>

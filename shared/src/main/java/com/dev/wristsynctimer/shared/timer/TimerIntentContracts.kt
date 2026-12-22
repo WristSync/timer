@@ -12,6 +12,7 @@ object TimerIntentContracts {
     const val ACTION_TIMER_RESUME = "com.dev.wristsynctimer.action.TIMER_RESUME"
     const val ACTION_TIMER_RESTART = "com.dev.wristsynctimer.action.TIMER_RESTART"
     const val ACTION_TIMER_DISMISS = "com.dev.wristsynctimer.action.TIMER_DISMISS"
+    const val ACTION_DISMISS_ALL_RINGING = "com.dev.wristsynctimer.action.DISMISS_ALL_RINGING"
 
     const val ACTION_RINGING_START = "com.dev.wristsynctimer.action.RINGING_START"
     const val ACTION_RINGING_UPDATE = "com.dev.wristsynctimer.action.RINGING_UPDATE"

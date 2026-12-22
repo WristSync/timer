@@ -240,29 +240,61 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             .setContentIntent(openIntent)
             .setFullScreenIntent(openIntent, true)
 
-        if (!timerId.isNullOrBlank()) {
-            val dismissIntent = createActionPendingIntent(
-                action = TimerIntentContracts.ACTION_TIMER_DISMISS,
-                timerId = timerId,
+        addRingingActions(
+            builder = builder,
+            timerId = timerId,
+            totalRingingCount = totalRingingCount,
+        )
+
+        return builder.build()
+    }
+
+    private fun addRingingActions(
+        builder: NotificationCompat.Builder,
+        timerId: String?,
+        totalRingingCount: Int,
+    ) {
+        if (totalRingingCount > 1) {
+            builder.addAction(
+                0,
+                applicationContext.getString(SharedR.string.timer_action_stop_all),
+                createDismissAllRingingPendingIntent(),
             )
-            val restartIntent = createActionPendingIntent(
-                action = TimerIntentContracts.ACTION_TIMER_RESTART,
-                timerId = timerId,
-            )
+            if (!timerId.isNullOrBlank()) {
+                builder.addAction(
+                    0,
+                    applicationContext.getString(SharedR.string.timer_action_restart),
+                    createActionPendingIntent(
+                        action = TimerIntentContracts.ACTION_TIMER_RESTART,
+                        timerId = timerId,
+                    ),
+                )
+            }
+        } else if (!timerId.isNullOrBlank()) {
             builder
                 .addAction(
                     0,
                     applicationContext.getString(SharedR.string.timer_action_dismiss),
-                    dismissIntent,
+                    createActionPendingIntent(
+                        action = TimerIntentContracts.ACTION_TIMER_DISMISS,
+                        timerId = timerId,
+                    ),
                 )
                 .addAction(
                     0,
                     applicationContext.getString(SharedR.string.timer_action_restart),
-                    restartIntent,
+                    createActionPendingIntent(
+                        action = TimerIntentContracts.ACTION_TIMER_RESTART,
+                        timerId = timerId,
+                    ),
                 )
+        } else {
+            builder.addAction(
+                0,
+                applicationContext.getString(SharedR.string.timer_action_dismiss),
+                createDismissAllRingingPendingIntent(),
+            )
         }
-
-        return builder.build()
     }
 
     override fun syncActiveTimerNotifications(activeTimers: List<ActiveTimerEntity>) {
@@ -384,7 +416,24 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
         )
     }
 
+    private fun createDismissAllRingingPendingIntent(): PendingIntent {
+        val intent = Intent(applicationContext, TimerActionReceiver::class.java).apply {
+            action = TimerIntentContracts.ACTION_DISMISS_ALL_RINGING
+            data = TimerIntentContracts.timerActionDataUri(
+                TimerIntentContracts.ACTION_DISMISS_ALL_RINGING,
+                "all",
+            )
+        }
+        return PendingIntent.getBroadcast(
+            applicationContext,
+            REQUEST_CODE_DISMISS_ALL_RINGING,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     companion object {
+        private const val REQUEST_CODE_DISMISS_ALL_RINGING = 2
         internal val RINGING_CHANNEL_VIBRATION_PATTERN: LongArray = longArrayOf(0L, 1L)
     }
 }

@@ -3,6 +3,7 @@ package com.dev.wristsynctimer.complication
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
+import androidx.annotation.DrawableRes
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationText
 import androidx.wear.watchface.complications.data.ComplicationType
@@ -27,6 +28,7 @@ import com.dev.wristsynctimer.shared.model.TimerStatus
 import com.dev.wristsynctimer.shared.timer.TimerIntentContracts
 import com.dev.wristsynctimer.shared.timer.TimerTimeFormatter
 import java.time.Instant
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,7 +52,7 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
             type = request.complicationType,
             state = state,
             tapAction = createTapPendingIntent(state),
-            icon = createTimerMonochromaticImage(),
+            icon = createMonochromaticImage(state),
         )
     }
 
@@ -61,9 +63,9 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
             timerId = "preview-timer",
             presetId = null,
             label = getString(SharedR.string.timer_default_label),
-            originalDurationMs = PREVIEW_DURATION_MS,
-            remainingMs = PREVIEW_DURATION_MS,
-            endTimeEpochMs = now + PREVIEW_DURATION_MS,
+            originalDurationMs = PREVIEW_TOTAL_DURATION_MS,
+            remainingMs = PREVIEW_REMAINING_MS,
+            endTimeEpochMs = now + PREVIEW_REMAINING_MS,
             status = TimerStatus.RUNNING,
             soundId = null,
             originDevice = DeviceOrigin.WEAR,
@@ -71,22 +73,22 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
         )
         val state = TimerComplicationState.Running(
             timer = previewTimer,
-            endTimeEpochMs = now + PREVIEW_DURATION_MS,
-            remainingMs = PREVIEW_DURATION_MS,
+            endTimeEpochMs = now + PREVIEW_REMAINING_MS,
+            remainingMs = PREVIEW_REMAINING_MS,
         )
         return buildComplicationData(
             type = type,
             state = state,
             tapAction = null,
-            icon = createTimerMonochromaticImage(),
+            icon = createMonochromaticImage(state),
         )
     }
 
     internal fun buildComplicationData(
         type: ComplicationType,
         state: TimerComplicationState,
-        tapAction: PendingIntent?,
-        icon: MonochromaticImage?,
+        tapAction: PendingIntent? = createTapPendingIntent(state),
+        icon: MonochromaticImage? = createMonochromaticImage(state),
     ): ComplicationData = when (type) {
         ComplicationType.SHORT_TEXT -> buildShortText(state, tapAction, icon)
         ComplicationType.LONG_TEXT -> buildLongText(state, tapAction, icon)
@@ -105,21 +107,21 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
 
         when (state) {
             is TimerComplicationState.Running -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 text = countdownText(state.endTimeEpochMs, surroundingText = null)
                 title = plainText(label.take(SHORT_TITLE_MAX_CHARS))
                 contentDescription = plainText(getString(R.string.complication_running_cd, label))
             }
             is TimerComplicationState.Ringing -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 text = plainText(getString(R.string.complication_ringing_short))
                 title = plainText(getString(R.string.complication_ringing_title))
                 contentDescription = plainText(ringingContentDescription(label, state.totalRingingCount))
             }
             is TimerComplicationState.Paused -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 val formatted = TimerTimeFormatter.formatDuration(state.remainingMs)
-                text = plainText(formatted.take(ShortTextComplicationData.MAX_TEXT_LENGTH))
+                text = plainText(formatShortDuration(state.remainingMs))
                 title = plainText(getString(R.string.complication_paused_title))
                 contentDescription = plainText(
                     getString(R.string.complication_paused_cd, label, formatted),
@@ -153,26 +155,26 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
 
         when (state) {
             is TimerComplicationState.Running -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 val escapedLabel = label.replace("^", "^^")
                 text = countdownText(
                     endTimeEpochMs = state.endTimeEpochMs,
                     surroundingText = getString(R.string.complication_running_long_format, escapedLabel),
                 )
-                title = plainText(getString(R.string.complication_next_timer_label))
+                title = plainText(getString(R.string.complication_idle_title))
                 contentDescription = plainText(getString(R.string.complication_running_cd, label))
             }
             is TimerComplicationState.Ringing -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 text = plainText(getString(R.string.complication_ringing_long_format, label))
                 title = plainText(getString(R.string.complication_ringing_title))
                 contentDescription = plainText(ringingContentDescription(label, state.totalRingingCount))
             }
             is TimerComplicationState.Paused -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 val formatted = TimerTimeFormatter.formatDuration(state.remainingMs)
                 text = plainText(
-                    getString(R.string.complication_paused_long_format, label, formatted),
+                    getString(R.string.complication_paused_long_format, formatted, label),
                 )
                 title = plainText(getString(R.string.complication_paused_title))
                 contentDescription = plainText(
@@ -209,8 +211,8 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
 
         when (state) {
             is TimerComplicationState.Running -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
-                val safeTotal = state.timer.originalDurationMs.takeIf { it > 0L } ?: 1L
+                val label = displayLabel(state.timer.label)
+                val safeTotal = maxOf(state.timer.originalDurationMs, state.remainingMs, 1L)
                 max = safeTotal.toFloat()
                 value = state.remainingMs.coerceIn(0L, safeTotal).toFloat()
                 text = countdownText(state.endTimeEpochMs, surroundingText = null)
@@ -218,7 +220,7 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
                 contentDescription = plainText(getString(R.string.complication_running_cd, label))
             }
             is TimerComplicationState.Ringing -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
+                val label = displayLabel(state.timer.label)
                 max = 1f
                 value = 0f
                 text = plainText(getString(R.string.complication_ringing_short))
@@ -226,12 +228,12 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
                 contentDescription = plainText(ringingContentDescription(label, state.totalRingingCount))
             }
             is TimerComplicationState.Paused -> {
-                val label = state.timer.label.ifBlank { getString(SharedR.string.timer_default_label) }
-                val safeTotal = state.timer.originalDurationMs.takeIf { it > 0L } ?: 1L
+                val label = displayLabel(state.timer.label)
+                val safeTotal = maxOf(state.timer.originalDurationMs, state.remainingMs, 1L)
                 val formatted = TimerTimeFormatter.formatDuration(state.remainingMs)
                 max = safeTotal.toFloat()
                 value = state.remainingMs.coerceIn(0L, safeTotal).toFloat()
-                text = plainText(formatted.take(ShortTextComplicationData.MAX_TEXT_LENGTH))
+                text = plainText(formatShortDuration(state.remainingMs))
                 title = plainText(getString(R.string.complication_paused_title))
                 contentDescription = plainText(
                     getString(R.string.complication_paused_cd, label, formatted),
@@ -274,6 +276,25 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
         }
         .build()
 
+    private fun displayLabel(rawLabel: String): String =
+        rawLabel.trim().ifBlank { getString(SharedR.string.timer_default_label) }
+
+    internal fun formatShortDuration(durationMs: Long): String {
+        val formatted = TimerTimeFormatter.formatDuration(durationMs)
+        if (formatted.length <= ShortTextComplicationData.MAX_TEXT_LENGTH) {
+            return formatted
+        }
+        val clampedMs = durationMs.coerceAtLeast(0L)
+        val totalSeconds = if (clampedMs == 0L) 0L else (clampedMs + 999L) / 1000L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        return if (hours >= 100L) {
+            String.format(Locale.US, "%dh", hours)
+        } else {
+            String.format(Locale.US, "%dh%02dm", hours, minutes)
+        }
+    }
+
     private fun plainText(value: String): PlainComplicationText =
         PlainComplicationText.Builder(value).build()
 
@@ -284,13 +305,21 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
             getString(R.string.complication_ringing_cd, label)
         }
 
-    private fun createTimerMonochromaticImage(): MonochromaticImage =
+    @DrawableRes
+    internal fun iconResForState(state: TimerComplicationState): Int = when (state) {
+        is TimerComplicationState.Ringing -> R.drawable.ic_notifications_active
+        is TimerComplicationState.Running -> SharedR.drawable.ic_notification_timer
+        is TimerComplicationState.Paused -> R.drawable.ic_pause
+        TimerComplicationState.Idle -> SharedR.drawable.ic_notification_timer
+    }
+
+    internal fun createMonochromaticImage(state: TimerComplicationState): MonochromaticImage =
         MonochromaticImage.Builder(
-            Icon.createWithResource(this, SharedR.drawable.ic_notification_timer),
+            Icon.createWithResource(this, iconResForState(state)),
         ).build()
 
-    private fun createTapPendingIntent(state: TimerComplicationState): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java).apply {
+    internal fun createTapIntent(state: TimerComplicationState): Intent =
+        Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (state is TimerComplicationState.Ringing) {
                 data = TimerIntentContracts.timerActionDataUri("complication_ringing", state.timer.timerId)
@@ -298,18 +327,27 @@ class TimerComplicationDataSourceService : SuspendingComplicationDataSourceServi
                 putExtra(TimerIntentContracts.EXTRA_TIMER_ID, state.timer.timerId)
             }
         }
+
+    internal fun createTapPendingIntent(state: TimerComplicationState): PendingIntent {
+        val requestCode = if (state is TimerComplicationState.Ringing) {
+            TAP_REQUEST_CODE_RINGING
+        } else {
+            TAP_REQUEST_CODE_DEFAULT
+        }
         return PendingIntent.getActivity(
             this,
-            TAP_REQUEST_CODE,
-            intent,
+            requestCode,
+            createTapIntent(state),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
     private companion object {
-        const val TAP_REQUEST_CODE: Int = 3001
+        const val TAP_REQUEST_CODE_DEFAULT: Int = 3001
+        const val TAP_REQUEST_CODE_RINGING: Int = 3002
         const val SHORT_TITLE_MAX_CHARS: Int = 7
-        const val PREVIEW_DURATION_MS: Long = 5L * 60L * 1_000L
+        const val PREVIEW_TOTAL_DURATION_MS: Long = 10L * 60L * 1_000L
+        const val PREVIEW_REMAINING_MS: Long = 5L * 60L * 1_000L
         val SUPPORTED_TYPES = setOf(
             ComplicationType.SHORT_TEXT,
             ComplicationType.LONG_TEXT,

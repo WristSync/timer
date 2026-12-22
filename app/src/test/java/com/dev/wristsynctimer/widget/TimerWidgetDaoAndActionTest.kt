@@ -1,6 +1,8 @@
 package com.dev.wristsynctimer.widget
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Intent
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -20,11 +22,14 @@ import com.dev.wristsynctimer.shared.timer.TimerAlarmScheduler
 import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
 import com.dev.wristsynctimer.shared.timer.TimerIntentContracts
 import com.dev.wristsynctimer.shared.timer.TimerNotificationBridge
+import com.dev.wristsynctimer.shared.timer.TimerNotificationContracts
 import com.dev.wristsynctimer.shared.timer.TimerRingingController
+import com.dev.wristsynctimer.timer.NotificationHelper
 import com.dev.wristsynctimer.timer.TimerActionReceiver
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -363,6 +368,81 @@ class TimerWidgetDaoAndActionTest {
         assertTrue((startedIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
         assertTrue((startedIntent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
         assertTrue((startedIntent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+    }
+
+    @Test
+    fun executeAction_dismissAllRingingStopsAllRingingCancelsNotificationAndPreservesRunning() =
+        runTest {
+            Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val notificationManager = app.getSystemService(NotificationManager::class.java)
+            val notificationHelper = NotificationHelper(app)
+            val ring1 = timer("ring-1", TimerStatus.RINGING, endTime = null, remaining = 0L)
+            val ring2 = timer(
+                "ring-2",
+                TimerStatus.RINGING,
+                endTime = null,
+                remaining = 0L,
+                updatedAt = fakeClockMs + 1_000L,
+            )
+            val running = timer("run-1", TimerStatus.RUNNING, endTime = fakeClockMs + 60_000L)
+            activeTimerDao.upsertAll(listOf(ring1, ring2, running))
+            notificationHelper.notifyRinging(ring2, totalRingingCount = 2)
+
+            TimerActionReceiver.executeAction(
+                action = TimerIntentContracts.ACTION_DISMISS_ALL_RINGING,
+                timerId = null,
+                timerController = timerController,
+                activeTimerDao = activeTimerDao,
+                customSoundDao = customSoundDao,
+                widgetRefresher = fakeWidgetRefresher,
+                ringingController = fakeRingingController,
+                notificationHelper = notificationHelper,
+            )
+
+            assertEquals(TimerStatus.DISMISSED, activeTimerDao.getById("ring-1")?.status)
+            assertEquals(TimerStatus.DISMISSED, activeTimerDao.getById("ring-2")?.status)
+            assertEquals(TimerStatus.RUNNING, activeTimerDao.getById("run-1")?.status)
+            assertEquals(1, fakeRingingController.stopCount)
+            assertFalse(
+                notificationManager.activeNotifications.any {
+                    it.id == TimerNotificationContracts.NOTIFICATION_ID_RINGING
+                },
+            )
+            assertTrue(fakeWidgetRefresher.refreshCount >= 1)
+            val publishedDismissIds = fakeSyncPublisher.publishedActions
+                .filterIsInstance<TimerActionPayload.Dismiss>()
+                .map { it.timerId }
+                .toSet()
+            assertEquals(setOf("ring-1", "ring-2"), publishedDismissIds)
+        }
+
+    @Test
+    fun executeAction_staleDismissStopsRingingAndCancelsNotificationWhenNoneRinging() = runTest {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val notificationManager = app.getSystemService(NotificationManager::class.java)
+        val notificationHelper = NotificationHelper(app)
+        val stale = timer("stale-1", TimerStatus.DISMISSED, endTime = null, remaining = 0L)
+        activeTimerDao.upsert(stale)
+        notificationHelper.notifyRinging(stale, totalRingingCount = 1)
+
+        TimerActionReceiver.executeAction(
+            action = TimerIntentContracts.ACTION_TIMER_DISMISS,
+            timerId = "stale-1",
+            timerController = timerController,
+            activeTimerDao = activeTimerDao,
+            customSoundDao = customSoundDao,
+            widgetRefresher = fakeWidgetRefresher,
+            ringingController = fakeRingingController,
+            notificationHelper = notificationHelper,
+        )
+
+        assertEquals(1, fakeRingingController.stopCount)
+        assertEquals(1, fakeWidgetRefresher.refreshCount)
+        assertFalse(
+            notificationManager.activeNotifications.any {
+                it.id == TimerNotificationContracts.NOTIFICATION_ID_RINGING
+            },
+        )
     }
 
     private fun timer(

@@ -285,27 +285,11 @@ class NotificationHelper(
             .setContentIntent(openIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
 
-        if (!timerId.isNullOrBlank()) {
-            val dismissIntent = createActionPendingIntent(
-                action = TimerIntentContracts.ACTION_TIMER_DISMISS,
-                timerId = timerId,
-            )
-            val restartIntent = createActionPendingIntent(
-                action = TimerIntentContracts.ACTION_TIMER_RESTART,
-                timerId = timerId,
-            )
-            builder
-                .addAction(
-                    0,
-                    applicationContext.getString(SharedR.string.timer_action_dismiss),
-                    dismissIntent,
-                )
-                .addAction(
-                    0,
-                    applicationContext.getString(SharedR.string.timer_action_restart),
-                    restartIntent,
-                )
-        }
+        addRingingActions(
+            builder = builder,
+            timerId = timerId,
+            totalRingingCount = totalRingingCount,
+        )
 
         val ongoingActivity = OngoingActivity.Builder(
             applicationContext,
@@ -328,6 +312,7 @@ class NotificationHelper(
         timerId: String?,
         label: String,
         totalRingingCount: Int,
+        onlyAlertOnce: Boolean = false,
     ): Notification {
         ensureNotificationChannels()
         val displayLabel = label.ifBlank {
@@ -359,32 +344,65 @@ class NotificationHelper(
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(false)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setContentIntent(openIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
 
-        if (!timerId.isNullOrBlank()) {
-            val dismissIntent = createActionPendingIntent(
-                action = TimerIntentContracts.ACTION_TIMER_DISMISS,
-                timerId = timerId,
+        addRingingActions(
+            builder = builder,
+            timerId = timerId,
+            totalRingingCount = totalRingingCount,
+        )
+
+        return builder.build()
+    }
+
+    private fun addRingingActions(
+        builder: NotificationCompat.Builder,
+        timerId: String?,
+        totalRingingCount: Int,
+    ) {
+        if (totalRingingCount > 1) {
+            builder.addAction(
+                0,
+                applicationContext.getString(SharedR.string.timer_action_stop_all),
+                createDismissAllRingingPendingIntent(),
             )
-            val restartIntent = createActionPendingIntent(
-                action = TimerIntentContracts.ACTION_TIMER_RESTART,
-                timerId = timerId,
-            )
+            if (!timerId.isNullOrBlank()) {
+                builder.addAction(
+                    0,
+                    applicationContext.getString(SharedR.string.timer_action_restart),
+                    createActionPendingIntent(
+                        action = TimerIntentContracts.ACTION_TIMER_RESTART,
+                        timerId = timerId,
+                    ),
+                )
+            }
+        } else if (!timerId.isNullOrBlank()) {
             builder
                 .addAction(
                     0,
                     applicationContext.getString(SharedR.string.timer_action_dismiss),
-                    dismissIntent,
+                    createActionPendingIntent(
+                        action = TimerIntentContracts.ACTION_TIMER_DISMISS,
+                        timerId = timerId,
+                    ),
                 )
                 .addAction(
                     0,
                     applicationContext.getString(SharedR.string.timer_action_restart),
-                    restartIntent,
+                    createActionPendingIntent(
+                        action = TimerIntentContracts.ACTION_TIMER_RESTART,
+                        timerId = timerId,
+                    ),
                 )
+        } else {
+            builder.addAction(
+                0,
+                applicationContext.getString(SharedR.string.timer_action_dismiss),
+                createDismissAllRingingPendingIntent(),
+            )
         }
-
-        return builder.build()
     }
 
     override fun syncActiveTimerNotifications(activeTimers: List<ActiveTimerEntity>) {
@@ -447,20 +465,31 @@ class NotificationHelper(
         )
     }
 
-    fun notifyRingingAlert(timer: ActiveTimerEntity, totalRingingCount: Int) {
+    fun notifyRingingAlert(
+        timer: ActiveTimerEntity,
+        totalRingingCount: Int,
+        onlyAlertOnce: Boolean = false,
+    ) {
         notifyRingingAlert(
             timerId = timer.timerId,
             label = timer.label,
             totalRingingCount = totalRingingCount,
+            onlyAlertOnce = onlyAlertOnce,
         )
     }
 
-    fun notifyRingingAlert(timerId: String?, label: String, totalRingingCount: Int) {
+    fun notifyRingingAlert(
+        timerId: String?,
+        label: String,
+        totalRingingCount: Int,
+        onlyAlertOnce: Boolean = false,
+    ) {
         if (!hasPostNotificationsPermission()) return
         val notification = buildRingingAlertNotification(
             timerId = timerId,
             label = label,
             totalRingingCount = totalRingingCount,
+            onlyAlertOnce = onlyAlertOnce,
         )
         postNotificationSafely(
             tag = null,
@@ -478,7 +507,12 @@ class NotificationHelper(
         notifyRingingAlert(timer, totalRingingCount)
     }
 
-    fun notifyRingingFallback(timerId: String?, label: String, totalRingingCount: Int) {
+    fun notifyRingingFallback(
+        timerId: String?,
+        label: String,
+        totalRingingCount: Int,
+        onlyAlertOnce: Boolean = false,
+    ) {
         if (!hasPostNotificationsPermission()) return
         val notification = buildRingingNotification(
             timerId = timerId,
@@ -490,7 +524,12 @@ class NotificationHelper(
             id = TimerNotificationContracts.NOTIFICATION_ID_RINGING,
             notification = notification,
         )
-        notifyRingingAlert(timerId, label, totalRingingCount)
+        notifyRingingAlert(
+            timerId = timerId,
+            label = label,
+            totalRingingCount = totalRingingCount,
+            onlyAlertOnce = onlyAlertOnce,
+        )
     }
 
     fun cancelRingingNotification() {
@@ -575,12 +614,29 @@ class NotificationHelper(
         )
     }
 
+    private fun createDismissAllRingingPendingIntent(): PendingIntent {
+        val intent = Intent(applicationContext, TimerActionReceiver::class.java).apply {
+            action = TimerIntentContracts.ACTION_DISMISS_ALL_RINGING
+            data = TimerIntentContracts.timerActionDataUri(
+                TimerIntentContracts.ACTION_DISMISS_ALL_RINGING,
+                "all",
+            )
+        }
+        return PendingIntent.getBroadcast(
+            applicationContext,
+            REQUEST_CODE_DISMISS_ALL_RINGING,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     companion object {
         const val ONGOING_ACTIVITY_ID: Int = 1001
         const val RINGING_ONGOING_ACTIVITY_ID: Int = 1002
         const val NOTIFICATION_ID_RINGING_ALERT: Int = 1002
         private const val REQUEST_CODE_OPEN_APP = 0
         private const val REQUEST_CODE_FULL_SCREEN_RINGING = 1
+        private const val REQUEST_CODE_DISMISS_ALL_RINGING = 2
         internal val RINGING_CHANNEL_VIBRATION_PATTERN: LongArray = longArrayOf(0L, 1L)
     }
 }

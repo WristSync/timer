@@ -8,10 +8,10 @@ import org.junit.Test
 class WearRingingServiceIntentTest {
 
     @Test
-    fun shouldPostRingingAlertOnlyForStartAndNullActions() {
+    fun shouldPostRingingAlertForStartUpdateAndNullActionsButNotStop() {
         assertTrue(RingingService.shouldPostRingingAlert(TimerIntentContracts.ACTION_RINGING_START))
+        assertTrue(RingingService.shouldPostRingingAlert(TimerIntentContracts.ACTION_RINGING_UPDATE))
         assertTrue(RingingService.shouldPostRingingAlert(null))
-        assertFalse(RingingService.shouldPostRingingAlert(TimerIntentContracts.ACTION_RINGING_UPDATE))
         assertFalse(RingingService.shouldPostRingingAlert(TimerIntentContracts.ACTION_RINGING_STOP))
     }
 }

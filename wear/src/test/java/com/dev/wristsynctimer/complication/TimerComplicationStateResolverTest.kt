@@ -44,38 +44,67 @@ class TimerComplicationStateResolverTest {
     }
 
     @Test
-    fun prioritizesRingingTimersAndTreatsOverdueRunningAsRinging() {
+    fun ringingTakesPrecedenceOverRunningAndPausedAndOrdersBySoonestEndTime() {
         val now = 50_000L
         val timers = listOf(
             timer("run", TimerStatus.RUNNING, endTimeEpochMs = 80_000L),
-            timer("ring-old", TimerStatus.RINGING, updatedAtEpochMs = 45_000L),
-            timer("ring-new", TimerStatus.RINGING, updatedAtEpochMs = 49_000L),
+            timer("paused", TimerStatus.PAUSED, remainingMs = 5_000L, updatedAtEpochMs = 99_000L),
+            timer("ring-late", TimerStatus.RINGING, endTimeEpochMs = 48_000L, updatedAtEpochMs = 49_000L),
+            timer("ring-soon", TimerStatus.RINGING, endTimeEpochMs = 42_000L, updatedAtEpochMs = 45_000L),
+            timer("ring-null", TimerStatus.RINGING, endTimeEpochMs = null, updatedAtEpochMs = 55_000L),
         )
+
+        val resolved = TimerComplicationStateResolver.resolve(timers, nowEpochMs = now)
+        assertTrue(resolved is TimerComplicationState.Ringing)
+        val ringing = resolved as TimerComplicationState.Ringing
+        assertEquals("ring-soon", ringing.timer.timerId)
+        assertEquals(3, ringing.totalRingingCount)
+    }
+
+    @Test
+    fun ringingWithNullEndTimeFallsBackToMostRecentlyUpdated() {
+        val now = 50_000L
+        val timers = listOf(
+            timer("ring-old", TimerStatus.RINGING, endTimeEpochMs = null, updatedAtEpochMs = 45_000L),
+            timer("ring-new", TimerStatus.RINGING, endTimeEpochMs = null, updatedAtEpochMs = 49_000L),
+        )
+
         val resolved = TimerComplicationStateResolver.resolve(timers, nowEpochMs = now)
         assertTrue(resolved is TimerComplicationState.Ringing)
         val ringing = resolved as TimerComplicationState.Ringing
         assertEquals("ring-new", ringing.timer.timerId)
         assertEquals(2, ringing.totalRingingCount)
-
-        val overdueOnly = listOf(
-            timer("overdue", TimerStatus.RUNNING, endTimeEpochMs = 50_000L),
-        )
-        val overdueResolved = TimerComplicationStateResolver.resolve(overdueOnly, nowEpochMs = now)
-        assertTrue(overdueResolved is TimerComplicationState.Ringing)
-        assertEquals("overdue", (overdueResolved as TimerComplicationState.Ringing).timer.timerId)
     }
 
     @Test
-    fun fallsBackToPausedWithSmallestRemainingTime() {
+    fun overdueRunningTimersResolveAsRingingOrderedBySoonestEndTime() {
+        val now = 50_000L
         val timers = listOf(
-            timer("p-long", TimerStatus.PAUSED, remainingMs = 60_000L, updatedAtEpochMs = 100L),
-            timer("p-short-old", TimerStatus.PAUSED, remainingMs = 15_000L, updatedAtEpochMs = 100L),
-            timer("p-short-new", TimerStatus.PAUSED, remainingMs = 15_000L, updatedAtEpochMs = 200L),
+            timer("future", TimerStatus.RUNNING, endTimeEpochMs = 80_000L),
+            timer("overdue-late", TimerStatus.RUNNING, endTimeEpochMs = 50_000L),
+            timer("overdue-early", TimerStatus.RUNNING, endTimeEpochMs = 40_000L),
         )
+
+        val resolved = TimerComplicationStateResolver.resolve(timers, nowEpochMs = now)
+        assertTrue(resolved is TimerComplicationState.Ringing)
+        val ringing = resolved as TimerComplicationState.Ringing
+        assertEquals("overdue-early", ringing.timer.timerId)
+        assertEquals(2, ringing.totalRingingCount)
+    }
+
+    @Test
+    fun fallsBackToMostRecentlyUpdatedPausedTimerAndBreaksTiesDeterministically() {
+        val timers = listOf(
+            timer("p-old-short", TimerStatus.PAUSED, remainingMs = 10_000L, updatedAtEpochMs = 100L),
+            timer("p-new-long", TimerStatus.PAUSED, remainingMs = 60_000L, updatedAtEpochMs = 300L),
+            timer("p-new-short-b", TimerStatus.PAUSED, remainingMs = 15_000L, updatedAtEpochMs = 300L),
+            timer("p-new-short-a", TimerStatus.PAUSED, remainingMs = 15_000L, updatedAtEpochMs = 300L),
+        )
+
         val resolved = TimerComplicationStateResolver.resolve(timers, nowEpochMs = 1_000L)
         assertTrue(resolved is TimerComplicationState.Paused)
         val paused = resolved as TimerComplicationState.Paused
-        assertEquals("p-short-new", paused.timer.timerId)
+        assertEquals("p-new-short-a", paused.timer.timerId)
         assertEquals(15_000L, paused.remainingMs)
     }
 

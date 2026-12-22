@@ -71,7 +71,6 @@ class RingingService : Service() {
             ?.coerceAtLeast(1)
             ?: 1
         val forceReplaceAudio = action != TimerIntentContracts.ACTION_RINGING_UPDATE
-        val isStartAction = shouldPostRingingAlert(action)
 
         val initialNotification = container.notificationHelper.buildRingingNotification(
             timerId = requestedTimerId,
@@ -84,6 +83,7 @@ class RingingService : Service() {
                 timerId = requestedTimerId,
                 label = requestedLabel,
                 totalRingingCount = requestedCount,
+                onlyAlertOnce = action == TimerIntentContracts.ACTION_RINGING_UPDATE,
             )
             stopSelf(startId)
             return START_NOT_STICKY
@@ -106,10 +106,12 @@ class RingingService : Service() {
                 ?: TimerRecoveryPlanner.selectPrimaryRingingTimer(ringingTimers)
                 ?: ringingTimers.first()
 
-            container.notificationHelper.notifyRinging(targetTimer, ringingTimers.size)
-            if (isStartAction) {
-                container.notificationHelper.notifyRingingAlert(targetTimer, ringingTimers.size)
-            }
+            syncRingingNotifications(
+                notificationHelper = container.notificationHelper,
+                action = action,
+                targetTimer = targetTimer,
+                totalRingingCount = ringingTimers.size,
+            )
 
             val shouldStartOrReplace = targetTimer.timerId != currentTimerId ||
                 (forceReplaceAudio && !audioController.isPlaying)
@@ -223,7 +225,22 @@ class RingingService : Service() {
             }
 
         internal fun shouldPostRingingAlert(action: String?): Boolean =
-            action != TimerIntentContracts.ACTION_RINGING_UPDATE &&
-                action != TimerIntentContracts.ACTION_RINGING_STOP
+            action != TimerIntentContracts.ACTION_RINGING_STOP
+
+        internal fun syncRingingNotifications(
+            notificationHelper: NotificationHelper,
+            action: String?,
+            targetTimer: ActiveTimerEntity,
+            totalRingingCount: Int,
+        ) {
+            notificationHelper.notifyRinging(targetTimer, totalRingingCount)
+            if (shouldPostRingingAlert(action)) {
+                notificationHelper.notifyRingingAlert(
+                    timer = targetTimer,
+                    totalRingingCount = totalRingingCount,
+                    onlyAlertOnce = action == TimerIntentContracts.ACTION_RINGING_UPDATE,
+                )
+            }
+        }
     }
 }

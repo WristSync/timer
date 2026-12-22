@@ -2,7 +2,6 @@ package com.dev.wristsynctimer.complication
 
 import com.dev.wristsynctimer.shared.database.ActiveTimerEntity
 import com.dev.wristsynctimer.shared.model.TimerStatus
-import com.dev.wristsynctimer.shared.timer.TimerRecoveryPlanner
 
 sealed interface TimerComplicationState {
     data class Ringing(
@@ -25,8 +24,12 @@ sealed interface TimerComplicationState {
 }
 
 /**
- * Pure selection logic for the Watch Face Complication: prioritizes ringing timers, then the
- * soonest-expiring running timer, then paused timers, falling back cleanly to [TimerComplicationState.Idle].
+ * Pure selection logic for the Watch Face Complication:
+ * 1. `RINGING` (and overdue `RUNNING`): soonest `endTimeEpochMs ASC` (falling back to
+ *    most recently updated `updatedAtEpochMs DESC` when `endTimeEpochMs` is null), tie-broken by `timerId`.
+ * 2. `RUNNING`: soonest `endTimeEpochMs ASC`, tie-broken by `timerId`.
+ * 3. `PAUSED`: most recently updated `updatedAtEpochMs DESC`, tie-broken by `remainingMs ASC` and `timerId`.
+ * 4. `IDLE`: when no non-terminal timers exist.
  */
 object TimerComplicationStateResolver {
     fun resolve(
@@ -37,40 +40,52 @@ object TimerComplicationStateResolver {
 
         val ringingTimers = nonTerminal.filter { it.status == TimerStatus.RINGING }
         if (ringingTimers.isNotEmpty()) {
-            val primary = TimerRecoveryPlanner.selectPrimaryRingingTimer(ringingTimers)
-                ?: ringingTimers.first()
+            val primary = ringingTimers.minWithOrNull(
+                compareBy<ActiveTimerEntity> { it.endTimeEpochMs ?: Long.MAX_VALUE }
+                    .thenByDescending { it.updatedAtEpochMs }
+                    .thenBy { it.timerId },
+            ) ?: ringingTimers.first()
             return TimerComplicationState.Ringing(
                 timer = primary,
                 totalRingingCount = ringingTimers.size,
             )
         }
 
-        val nextRunning = nonTerminal
-            .asSequence()
-            .filter { it.status == TimerStatus.RUNNING && it.endTimeEpochMs != null }
-            .minWithOrNull(
+        val runningTimers = nonTerminal.filter {
+            it.status == TimerStatus.RUNNING && it.endTimeEpochMs != null
+        }
+
+        val overdueRunning = runningTimers.filter { requireNotNull(it.endTimeEpochMs) <= nowEpochMs }
+        if (overdueRunning.isNotEmpty()) {
+            val primary = overdueRunning.minWithOrNull(
                 compareBy<ActiveTimerEntity> { requireNotNull(it.endTimeEpochMs) }
                     .thenBy { it.timerId },
+            ) ?: overdueRunning.first()
+            return TimerComplicationState.Ringing(
+                timer = primary,
+                totalRingingCount = overdueRunning.size,
             )
+        }
+
+        val nextRunning = runningTimers.minWithOrNull(
+            compareBy<ActiveTimerEntity> { requireNotNull(it.endTimeEpochMs) }
+                .thenBy { it.timerId },
+        )
         if (nextRunning != null) {
             val endTime = requireNotNull(nextRunning.endTimeEpochMs)
-            return if (endTime <= nowEpochMs) {
-                TimerComplicationState.Ringing(timer = nextRunning, totalRingingCount = 1)
-            } else {
-                TimerComplicationState.Running(
-                    timer = nextRunning,
-                    endTimeEpochMs = endTime,
-                    remainingMs = endTime - nowEpochMs,
-                )
-            }
+            return TimerComplicationState.Running(
+                timer = nextRunning,
+                endTimeEpochMs = endTime,
+                remainingMs = endTime - nowEpochMs,
+            )
         }
 
         val nextPaused = nonTerminal
             .asSequence()
             .filter { it.status == TimerStatus.PAUSED }
             .minWithOrNull(
-                compareBy<ActiveTimerEntity> { it.remainingMs.coerceAtLeast(0L) }
-                    .thenByDescending { it.updatedAtEpochMs }
+                compareByDescending<ActiveTimerEntity> { it.updatedAtEpochMs }
+                    .thenBy { it.remainingMs.coerceAtLeast(0L) }
                     .thenBy { it.timerId },
             )
         if (nextPaused != null) {

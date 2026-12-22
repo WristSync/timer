@@ -430,4 +430,134 @@ class WearNotificationHelperOngoingTest {
             ),
         )
     }
+
+    @Test
+    fun singleAndMultipleRingingNotificationsWireFreshDismissAndStopAllActions() {
+        val timer1 = ActiveTimerEntity(
+            timerId = "t1",
+            label = "Tea",
+            originalDurationMs = 180_000L,
+            remainingMs = 0L,
+            endTimeEpochMs = null,
+            status = TimerStatus.RINGING,
+            originDevice = DeviceOrigin.WEAR,
+            updatedAtEpochMs = nowEpochMs,
+        )
+        val timer2 = timer1.copy(
+            timerId = "t2",
+            label = "Pasta",
+            updatedAtEpochMs = nowEpochMs + 1_000L,
+        )
+
+        helper.notifyRinging(timer1, totalRingingCount = 1)
+        helper.notifyRingingAlert(timer1, totalRingingCount = 1)
+        val singleOngoing = notificationManager.activeNotifications.single {
+            it.id == TimerNotificationContracts.NOTIFICATION_ID_RINGING
+        }.notification
+        val singleAlert = notificationManager.activeNotifications.single {
+            it.id == NotificationHelper.NOTIFICATION_ID_RINGING_ALERT
+        }.notification
+
+        for (notification in listOf(singleOngoing, singleAlert)) {
+            assertEquals("Dismiss", notification.actions[0].title.toString())
+            val dismissIntent = Shadows.shadowOf(notification.actions[0].actionIntent).savedIntent
+            assertEquals(TimerIntentContracts.ACTION_TIMER_DISMISS, dismissIntent.action)
+            assertEquals(
+                TimerIntentContracts.timerActionDataUri(TimerIntentContracts.ACTION_TIMER_DISMISS, "t1"),
+                dismissIntent.data,
+            )
+            assertEquals("t1", dismissIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+        }
+        val firstAlertDismissPi = singleAlert.actions[0].actionIntent
+
+        helper.notifyRinging(timer2, totalRingingCount = 1)
+        helper.notifyRingingAlert(timer2, totalRingingCount = 1)
+        val refreshedAlert = notificationManager.activeNotifications.single {
+            it.id == NotificationHelper.NOTIFICATION_ID_RINGING_ALERT
+        }.notification
+        val refreshedDismissPi = refreshedAlert.actions[0].actionIntent
+        assertNotEquals(firstAlertDismissPi, refreshedDismissPi)
+        val refreshedDismissIntent = Shadows.shadowOf(refreshedDismissPi).savedIntent
+        assertEquals("t2", refreshedDismissIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+
+        helper.notifyRinging(timer2, totalRingingCount = 2)
+        helper.notifyRingingAlert(timer2, totalRingingCount = 2)
+        val multiOngoing = notificationManager.activeNotifications.single {
+            it.id == TimerNotificationContracts.NOTIFICATION_ID_RINGING
+        }.notification
+        val multiAlert = notificationManager.activeNotifications.single {
+            it.id == NotificationHelper.NOTIFICATION_ID_RINGING_ALERT
+        }.notification
+
+        for (notification in listOf(multiOngoing, multiAlert)) {
+            assertEquals("Stop all", notification.actions[0].title.toString())
+            val stopAllIntent = Shadows.shadowOf(notification.actions[0].actionIntent).savedIntent
+            assertEquals(TimerIntentContracts.ACTION_DISMISS_ALL_RINGING, stopAllIntent.action)
+            assertEquals("Restart", notification.actions[1].title.toString())
+            val restartIntent = Shadows.shadowOf(notification.actions[1].actionIntent).savedIntent
+            assertEquals(TimerIntentContracts.ACTION_TIMER_RESTART, restartIntent.action)
+            assertEquals("t2", restartIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+        }
+    }
+
+    @Test
+    fun syncRingingNotificationsKeepsAlert1002UpdatedAcrossBackToBackAndUpdateActions() {
+        val timer1 = ActiveTimerEntity(
+            timerId = "t1",
+            label = "Tea",
+            originalDurationMs = 180_000L,
+            remainingMs = 0L,
+            endTimeEpochMs = null,
+            status = TimerStatus.RINGING,
+            originDevice = DeviceOrigin.WEAR,
+            updatedAtEpochMs = nowEpochMs,
+        )
+        val timer2 = timer1.copy(
+            timerId = "t2",
+            label = "Pasta",
+            updatedAtEpochMs = nowEpochMs + 1_000L,
+        )
+
+        RingingService.syncRingingNotifications(
+            notificationHelper = helper,
+            action = TimerIntentContracts.ACTION_RINGING_START,
+            targetTimer = timer1,
+            totalRingingCount = 1,
+        )
+        RingingService.syncRingingNotifications(
+            notificationHelper = helper,
+            action = TimerIntentContracts.ACTION_RINGING_START,
+            targetTimer = timer2,
+            totalRingingCount = 2,
+        )
+        val alertAfterSecond = notificationManager.activeNotifications.single {
+            it.id == NotificationHelper.NOTIFICATION_ID_RINGING_ALERT
+        }.notification
+        assertEquals("Pasta", alertAfterSecond.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Stop all", alertAfterSecond.actions[0].title.toString())
+        assertEquals(0, alertAfterSecond.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+
+        RingingService.syncRingingNotifications(
+            notificationHelper = helper,
+            action = TimerIntentContracts.ACTION_RINGING_UPDATE,
+            targetTimer = timer1,
+            totalRingingCount = 1,
+        )
+        val ongoingAfterUpdate = notificationManager.activeNotifications.single {
+            it.id == TimerNotificationContracts.NOTIFICATION_ID_RINGING
+        }.notification
+        val alertAfterUpdate = notificationManager.activeNotifications.single {
+            it.id == NotificationHelper.NOTIFICATION_ID_RINGING_ALERT
+        }.notification
+
+        for (notification in listOf(ongoingAfterUpdate, alertAfterUpdate)) {
+            assertEquals("Tea", notification.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals("Time's up", notification.extras.getString(Notification.EXTRA_TEXT))
+            assertEquals("Dismiss", notification.actions[0].title.toString())
+            val dismissIntent = Shadows.shadowOf(notification.actions[0].actionIntent).savedIntent
+            assertEquals(TimerIntentContracts.ACTION_TIMER_DISMISS, dismissIntent.action)
+            assertEquals("t1", dismissIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+        }
+        assertTrue((alertAfterUpdate.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
+    }
 }

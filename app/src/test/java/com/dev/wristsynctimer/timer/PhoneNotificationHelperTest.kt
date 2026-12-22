@@ -103,4 +103,46 @@ class PhoneNotificationHelperTest {
 
         assertEquals(2, notification.actions.size)
     }
+
+    @Test
+    fun buildRingingNotificationWiresFreshDismissForSingleAndStopAllForMultiple() {
+        val firstSingle = helper.buildRingingNotification(
+            timerId = "timer-1",
+            label = "Tea",
+            totalRingingCount = 1,
+        )
+        assertEquals("Dismiss", firstSingle.actions[0].title.toString())
+        val firstDismissPi = firstSingle.actions[0].actionIntent
+        val firstDismissIntent = Shadows.shadowOf(firstDismissPi).savedIntent
+        assertEquals(TimerIntentContracts.ACTION_TIMER_DISMISS, firstDismissIntent.action)
+        assertEquals(
+            TimerIntentContracts.timerActionDataUri(TimerIntentContracts.ACTION_TIMER_DISMISS, "timer-1"),
+            firstDismissIntent.data,
+        )
+        assertEquals("timer-1", firstDismissIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+        assertEquals("Restart", firstSingle.actions[1].title.toString())
+
+        val secondSingle = helper.buildRingingNotification(
+            timerId = "timer-2",
+            label = "Pasta",
+            totalRingingCount = 1,
+        )
+        val secondDismissPi = secondSingle.actions[0].actionIntent
+        assertNotEquals(firstDismissPi, secondDismissPi)
+        val secondDismissIntent = Shadows.shadowOf(secondDismissPi).savedIntent
+        assertEquals("timer-2", secondDismissIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+
+        val multiple = helper.buildRingingNotification(
+            timerId = "timer-2",
+            label = "Pasta",
+            totalRingingCount = 2,
+        )
+        assertEquals("Stop all", multiple.actions[0].title.toString())
+        val stopAllIntent = Shadows.shadowOf(multiple.actions[0].actionIntent).savedIntent
+        assertEquals(TimerIntentContracts.ACTION_DISMISS_ALL_RINGING, stopAllIntent.action)
+        assertEquals("Restart", multiple.actions[1].title.toString())
+        val restartIntent = Shadows.shadowOf(multiple.actions[1].actionIntent).savedIntent
+        assertEquals(TimerIntentContracts.ACTION_TIMER_RESTART, restartIntent.action)
+        assertEquals("timer-2", restartIntent.getStringExtra(TimerIntentContracts.EXTRA_TIMER_ID))
+    }
 }
