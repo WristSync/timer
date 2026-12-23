@@ -86,6 +86,7 @@ private fun PermissionBannerCard(
     isSubtle: Boolean = false,
 ) {
     Card(
+        onClick = onActionClick,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isSubtle) {

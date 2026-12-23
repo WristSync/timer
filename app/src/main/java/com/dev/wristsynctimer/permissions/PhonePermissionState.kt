@@ -25,7 +25,7 @@ class DefaultPhonePermissionChecker(
     private val exactAlarmHelper: ExactAlarmHelper,
 ) : PhonePermissionChecker {
     override fun check(): PhonePermissionStatus {
-        val needsPostNotifications = notificationHelper.requiresPostNotificationsPermissionRequest()
+        val needsPostNotifications = !notificationHelper.areNotificationsEnabled()
         return PhonePermissionStatus(
             needsPostNotifications = needsPostNotifications,
             needsExactAlarmSettings = exactAlarmHelper.requiresExactAlarmPermissionSettings(),

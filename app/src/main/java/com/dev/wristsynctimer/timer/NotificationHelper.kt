@@ -101,6 +101,9 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             true
         }
 
+    fun areNotificationsEnabled(): Boolean =
+        hasPostNotificationsPermission() && notificationManagerCompat.areNotificationsEnabled()
+
     fun requiresPostNotificationsPermissionRequest(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostNotificationsPermission()
 
@@ -132,6 +135,17 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
         }
+
+    fun createAppDetailsSettingsIntent(): Intent =
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", applicationContext.packageName, null),
+        )
+
+    fun createAppNotificationSettingsIntents(): List<Intent> = listOf(
+        createAppNotificationSettingsIntent(),
+        createAppDetailsSettingsIntent(),
+    )
 
     fun createPromotedNotificationsSettingsIntent(): Intent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {

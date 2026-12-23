@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -348,6 +349,57 @@ class PhoneNotificationHelperTest {
             Settings.ACTION_APP_NOTIFICATION_SETTINGS,
             helper.createPromotedNotificationsSettingsIntent().action,
         )
+    }
+
+    @Test
+    fun createAppNotificationAndDetailsSettingsIntentsTargetThisPackage() {
+        val notificationSettingsIntent = helper.createAppNotificationSettingsIntent()
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, notificationSettingsIntent.action)
+        assertEquals(
+            app.packageName,
+            notificationSettingsIntent.getStringExtra(Settings.EXTRA_APP_PACKAGE),
+        )
+
+        val detailsSettingsIntent = helper.createAppDetailsSettingsIntent()
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, detailsSettingsIntent.action)
+        assertEquals(
+            Uri.fromParts("package", app.packageName, null),
+            detailsSettingsIntent.data,
+        )
+
+        val intents = helper.createAppNotificationSettingsIntents()
+        assertEquals(
+            listOf(
+                Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            ),
+            intents.map { it.action },
+        )
+    }
+
+    @Test
+    fun areNotificationsEnabledChecksRuntimePermissionAndOsSettingOnApi35() {
+        val shadowNotificationManager = Shadows.shadowOf(notificationManager)
+        shadowNotificationManager.setNotificationsEnabled(true)
+        assertTrue(helper.areNotificationsEnabled())
+
+        shadowNotificationManager.setNotificationsEnabled(false)
+        assertFalse(helper.areNotificationsEnabled())
+
+        shadowNotificationManager.setNotificationsEnabled(true)
+        Shadows.shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertFalse(helper.areNotificationsEnabled())
+    }
+
+    @Test
+    @Config(sdk = [32], application = Application::class)
+    fun areNotificationsEnabledChecksOsSettingOnApi32() {
+        val shadowNotificationManager = Shadows.shadowOf(notificationManager)
+        shadowNotificationManager.setNotificationsEnabled(true)
+        assertTrue(helper.areNotificationsEnabled())
+
+        shadowNotificationManager.setNotificationsEnabled(false)
+        assertFalse(helper.areNotificationsEnabled())
     }
 
     private fun findActiveNotification(timerId: String): Notification? {

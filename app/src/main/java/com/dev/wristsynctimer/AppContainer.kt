@@ -14,7 +14,9 @@ import com.dev.wristsynctimer.shared.sync.SyncTransport
 import com.dev.wristsynctimer.shared.sync.TimerSyncEngine
 import com.dev.wristsynctimer.shared.sync.TimerSyncPublisher
 import com.dev.wristsynctimer.permissions.DefaultPhonePermissionChecker
+import com.dev.wristsynctimer.permissions.NotificationPermissionPromptStore
 import com.dev.wristsynctimer.permissions.PhonePermissionChecker
+import com.dev.wristsynctimer.permissions.SharedPreferencesNotificationPermissionPromptStore
 import com.dev.wristsynctimer.shared.timer.ExactAlarmHelper
 import com.dev.wristsynctimer.shared.timer.LocalTimerController
 import com.dev.wristsynctimer.shared.timer.TimerConflictResolver
@@ -67,6 +69,7 @@ interface AppContainer {
     val soundImporter: PhoneSoundImporter
     val soundPreviewPlayer: SoundPreviewPlayer
     val permissionChecker: PhonePermissionChecker
+    val notificationPermissionPromptStore: NotificationPermissionPromptStore
     val themePreferences: ThemePreferences
     val widgetRefresher: PhoneWidgetRefresher
 }
@@ -215,12 +218,18 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
-    override val themePreferences: ThemePreferences by lazy {
-        SharedPreferencesThemePreferences(
-            applicationContext.getSharedPreferences(
-                SharedPreferencesThemePreferences.PREFS_NAME,
-                Context.MODE_PRIVATE,
-            ),
+    private val uiPreferences by lazy {
+        applicationContext.getSharedPreferences(
+            SharedPreferencesThemePreferences.PREFS_NAME,
+            Context.MODE_PRIVATE,
         )
+    }
+
+    override val notificationPermissionPromptStore: NotificationPermissionPromptStore by lazy {
+        SharedPreferencesNotificationPermissionPromptStore(uiPreferences)
+    }
+
+    override val themePreferences: ThemePreferences by lazy {
+        SharedPreferencesThemePreferences(uiPreferences)
     }
 }

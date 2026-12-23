@@ -137,6 +137,10 @@ class MainActivity : ComponentActivity() {
                     createFullScreenIntentSettingsIntent = container.notificationHelper::createFullScreenIntentSettingsIntent,
                     createAppNotificationSettingsIntent = container.notificationHelper::createAppNotificationSettingsIntent,
                     createPromotedNotificationsSettingsIntent = container.notificationHelper::createPromotedNotificationsSettingsIntent,
+                    hasPostNotificationsRuntimePermission = container.notificationHelper::hasPostNotificationsPermission,
+                    hasRequestedNotificationPermission = container.notificationPermissionPromptStore::hasRequestedNotificationPermission,
+                    onMarkNotificationPermissionRequested = container.notificationPermissionPromptStore::markNotificationPermissionRequested,
+                    createAppDetailsSettingsIntent = container.notificationHelper::createAppDetailsSettingsIntent,
                 )
             }
         }

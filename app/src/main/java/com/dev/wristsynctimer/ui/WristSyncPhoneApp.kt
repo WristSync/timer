@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +65,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dev.wristsynctimer.R
+import com.dev.wristsynctimer.permissions.NotificationPermissionAction
+import com.dev.wristsynctimer.permissions.NotificationPermissionActionPlanner
 import com.dev.wristsynctimer.shared.R as SharedR
 import com.dev.wristsynctimer.shared.database.ActiveTimerEntity
 import com.dev.wristsynctimer.shared.database.CustomSoundEntity
@@ -107,7 +111,7 @@ fun WristSyncPhoneApp(
     ) -> Unit,
     onToggleFavorite: (TimerPresetEntity) -> Unit,
     onDeletePreset: (String) -> Unit,
-    onImportSound: (android.net.Uri, onImported: ((CustomSoundEntity) -> Unit)?) -> Unit,
+    onImportSound: (Uri, onImported: ((CustomSoundEntity) -> Unit)?) -> Unit,
     onDeleteSound: (String) -> Unit,
     onToggleSoundPreview: (CustomSoundEntity) -> Unit,
     onStopSoundPreview: () -> Unit,
@@ -116,10 +120,30 @@ fun WristSyncPhoneApp(
     createFullScreenIntentSettingsIntent: () -> Intent?,
     createAppNotificationSettingsIntent: () -> Intent,
     createPromotedNotificationsSettingsIntent: () -> Intent,
+    hasPostNotificationsRuntimePermission: () -> Boolean = {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+    },
+    hasRequestedNotificationPermission: () -> Boolean = { false },
+    onMarkNotificationPermissionRequested: () -> Unit = {},
+    createAppDetailsSettingsIntent: () -> Intent = {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", "", null))
+    },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val currentHasPostNotificationsRuntimePermission by rememberUpdatedState(
+        hasPostNotificationsRuntimePermission,
+    )
+    val currentHasRequestedNotificationPermission by rememberUpdatedState(
+        hasRequestedNotificationPermission,
+    )
+    val currentOnMarkNotificationPermissionRequested by rememberUpdatedState(
+        onMarkNotificationPermissionRequested,
+    )
+    val currentOnRefreshPermissions by rememberUpdatedState(onRefreshPermissions)
+    val currentOnStopSoundPreview by rememberUpdatedState(onStopSoundPreview)
 
     var destination by rememberSaveable { mutableStateOf(PhoneDestination.ACTIVE_TIMERS) }
     var showAdHocSheet by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +153,9 @@ fun WristSyncPhoneApp(
     var editingPreset by remember { mutableStateOf<TimerPresetEntity?>(null) }
     var presetSelectedSoundId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var hasAttemptedNotificationPrompt by rememberSaveable { mutableStateOf(false) }
+    var hasAttemptedNotificationPrompt by rememberSaveable {
+        mutableStateOf(hasRequestedNotificationPermission())
+    }
     var pendingSoundImportTarget by remember { mutableStateOf(SoundImportTarget.NONE) }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
@@ -155,7 +181,8 @@ fun WristSyncPhoneApp(
         contract = ActivityResultContracts.RequestPermission(),
     ) { _ ->
         hasAttemptedNotificationPrompt = true
-        onRefreshPermissions()
+        currentOnMarkNotificationPermissionRequested()
+        currentOnRefreshPermissions()
     }
 
     val launchSoundPicker: (SoundImportTarget) -> Unit = { target ->
@@ -163,30 +190,78 @@ fun WristSyncPhoneApp(
         openDocumentLauncher.launch(arrayOf("audio/mpeg", "audio/*"))
     }
 
-    val requestNotificationsOrOpenSettings: () -> Unit = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val activity = context.findActivity()
-            val canShowRationale = activity != null &&
-                ActivityCompat.shouldShowRequestPermissionRationale(
-                    activity,
-                    Manifest.permission.POST_NOTIFICATIONS,
+    val resolveAppDetailsSettingsIntent: () -> Intent = {
+        createAppDetailsSettingsIntent().let { intent ->
+            if (intent.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS &&
+                intent.data?.schemeSpecificPart.isNullOrBlank()
+            ) {
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null),
                 )
-            if (hasAttemptedNotificationPrompt && !canShowRationale) {
-                context.startActivitySafely(createAppNotificationSettingsIntent())
             } else {
-                hasAttemptedNotificationPrompt = true
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                intent
             }
-        } else {
-            context.startActivitySafely(createAppNotificationSettingsIntent())
+        }
+    }
+
+    val openAppNotificationSettings: () -> Unit = {
+        NotificationPermissionActionPlanner.launchFirstAvailableIntent(
+            intents = listOf(
+                createAppNotificationSettingsIntent(),
+                resolveAppDetailsSettingsIntent(),
+            ),
+            startActivity = context::startActivitySafely,
+        )
+    }
+
+    val requestNotificationsOrOpenSettings: () -> Unit = {
+        val activity = context.findActivity()
+        val canShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+        val hasRequestedBefore =
+            hasAttemptedNotificationPrompt || currentHasRequestedNotificationPermission()
+        val action = NotificationPermissionActionPlanner.decide(
+            sdkInt = Build.VERSION.SDK_INT,
+            hasRuntimePermission = currentHasPostNotificationsRuntimePermission(),
+            hasRequestedBefore = hasRequestedBefore,
+            shouldShowRationale = canShowRationale,
+        )
+        when (action) {
+            NotificationPermissionAction.REQUEST_RUNTIME_PERMISSION -> {
+                hasAttemptedNotificationPrompt = true
+                currentOnMarkNotificationPermissionRequested()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    openAppNotificationSettings()
+                }
+            }
+            NotificationPermissionAction.OPEN_NOTIFICATION_SETTINGS -> {
+                openAppNotificationSettings()
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.permissionStatus.needsPostNotifications) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !uiState.permissionStatus.needsPostNotifications &&
+            currentHasPostNotificationsRuntimePermission()
+        ) {
+            hasAttemptedNotificationPrompt = true
+            currentOnMarkNotificationPermissionRequested()
         }
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> onRefreshPermissions()
-                Lifecycle.Event.ON_STOP -> onStopSoundPreview()
+                Lifecycle.Event.ON_RESUME -> currentOnRefreshPermissions()
+                Lifecycle.Event.ON_STOP -> currentOnStopSoundPreview()
                 else -> Unit
             }
         }
@@ -361,12 +436,14 @@ fun WristSyncPhoneApp(
                                     ?.let(context::startActivitySafely)
                             },
                             onOpenPromotedNotificationsSettings = {
-                                val promotionIntent = createPromotedNotificationsSettingsIntent()
-                                if (!context.startActivitySafely(promotionIntent) &&
-                                    promotionIntent.action != Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                                ) {
-                                    context.startActivitySafely(createAppNotificationSettingsIntent())
-                                }
+                                NotificationPermissionActionPlanner.launchFirstAvailableIntent(
+                                    intents = listOf(
+                                        createPromotedNotificationsSettingsIntent(),
+                                        createAppNotificationSettingsIntent(),
+                                        resolveAppDetailsSettingsIntent(),
+                                    ),
+                                    startActivity = context::startActivitySafely,
+                                )
                             },
                         )
                     }
@@ -594,10 +671,18 @@ private enum class SoundImportTarget {
 }
 
 private fun Context.startActivitySafely(intent: Intent): Boolean = try {
-    startActivity(intent)
+    val launchIntent = if (findActivity() == null) {
+        Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    } else {
+        intent
+    }
+    startActivity(launchIntent)
     true
 } catch (_: ActivityNotFoundException) {
     // Device lacks a Settings handler for this intent.
+    false
+} catch (_: SecurityException) {
+    // Device blocked launching this Settings screen.
     false
 }
 
