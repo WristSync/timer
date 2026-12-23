@@ -1,3 +1,4 @@
+![CI](https://github.com/WristSync/timer/actions/workflows/ci.yml/badge.svg)
 # WristSync Timer
 
 An open-source, ad-free, cross-device timer app for Android and Wear OS with real-time Wear OS Data Layer sync.
