@@ -12,6 +12,7 @@ import com.dev.wristsynctimer.R
 import com.dev.wristsynctimer.presentation.WatchTimerUiState
 import com.dev.wristsynctimer.presentation.theme.WristSyncTimerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,12 +28,12 @@ class WatchVersionFooterTest {
 
     @Test
     fun buildConfigAndStringResourceMatchCentralizedVersionProperties() {
-        assertEquals(1, BuildConfig.VERSION_CODE)
-        assertEquals("1.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE > 0)
+        assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(
-            "v1.0.0 (1)",
+            "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             context.getString(
                 R.string.watch_version_footer_format,
                 BuildConfig.VERSION_NAME,
@@ -68,7 +69,7 @@ class WatchVersionFooterTest {
             }
         }
 
-        composeTestRule.onNodeWithText("v1.0.0 (1)")
+        composeTestRule.onNodeWithText("v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             .performScrollTo()
             .assertIsDisplayed()
     }

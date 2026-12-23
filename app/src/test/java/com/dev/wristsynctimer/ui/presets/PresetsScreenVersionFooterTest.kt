@@ -9,7 +9,7 @@ import androidx.compose.ui.test.performScrollToKey
 import com.dev.wristsynctimer.BuildConfig
 import com.dev.wristsynctimer.ui.PhoneTimerUiState
 import com.dev.wristsynctimer.ui.theme.WristSyncTimerTheme
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,8 +25,8 @@ class PresetsScreenVersionFooterTest {
 
     @Test
     fun buildConfigUsesCentralizedVersionProperties() {
-        assertEquals(1, BuildConfig.VERSION_CODE)
-        assertEquals("1.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE > 0)
+        assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
     }
 
     @Test
@@ -48,7 +48,7 @@ class PresetsScreenVersionFooterTest {
 
         composeTestRule.onNode(hasScrollToKeyAction())
             .performScrollToKey("app_version_footer")
-        composeTestRule.onNodeWithText("WristSync Timer v1.0.0 (1)")
+        composeTestRule.onNodeWithText("WristSync Timer v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             .assertIsDisplayed()
     }
 

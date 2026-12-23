@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build & Unit Tests
+    name: Build, Unit Tests & Lint
     runs-on: ubuntu-latest
 
     steps:
@@ -31,8 +31,8 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Build & run unit tests across all modules
-        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
+      - name: Build, test, and lint across all modules
+        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest :app:assembleDebug :wear:assembleDebug :shared:lintDebug :app:lintDebug :wear:lintDebug
 
       - name: Upload debug APK artifacts
         uses: actions/upload-artifact@v4

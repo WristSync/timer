@@ -35,18 +35,15 @@ GitHub tracks dependency updates in the background without forcing you to publis
 1. **Monthly Dependabot (`.github/dependabot.yml`):** Runs monthly (09:00 `America/Chicago`, up to 5 open PRs per ecosystem) for both `gradle` and `github-actions`:
    * `gradle` updates are grouped into 5 PR groups: `wear-os`, `androidx-and-compose`, `kotlin-and-kotlinx`, `android-gradle-plugin`, and `testing` (minor/patch updates are grouped for all except `android-gradle-plugin`, which groups all update types; major updates for the other groups open separately).
    * `github-actions` updates are grouped into a single `github-actions` PR.
-2. **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs on every push and pull request to `main`, executing unit tests across `:shared`, `:app`, and `:wear` plus debug APK builds (`:app:assembleDebug` and `:wear:assembleDebug`, uploaded as `debug-apks` for 7 days). CI does **not** currently run `lintDebug` or signed R8 release builds (because `keystore.properties` is gitignored)—verify those locally before cutting a release.
+2. **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs on every push and pull request to `main` (including Dependabot PRs), executing unit tests and `lintDebug` across `:shared`, `:app`, and `:wear`, plus debug APK builds (`:app:assembleDebug` and `:wear:assembleDebug`, uploaded as `debug-apks` for 7 days). CI does **not** currently run signed R8 release builds (because `keystore.properties` is gitignored)—verify those locally before cutting a release.
 3. **Batch your releases:** Merging green Dependabot PRs into `main` does not require publishing an APK. Let updates accumulate and only cut a new GitHub Release when you hit one of the triggers in Section 2.
 
 ## 5. Quick Release Checklist
 
 When you are ready to ship an updated version:
 
-1. **Bump version & update version assertions:**
-   * Increment `WRISTSYNC_VERSION_CODE` (integer) and update `WRISTSYNC_VERSION_NAME` (e.g., `1.0.1`) in `gradle.properties`. Both `:app` and `:wear` read from this single source of truth.
-   * Update the hardcoded `VERSION_CODE` and `VERSION_NAME` assertions in both unit tests (otherwise Step 2 and CI will fail):
-     * `app/src/test/java/com/dev/wristsynctimer/ui/presets/PresetsScreenVersionFooterTest.kt`
-     * `wear/src/test/java/com/dev/wristsynctimer/presentation/ui/WatchVersionFooterTest.kt`
+1. **Bump version in `gradle.properties`:**
+   * Increment `WRISTSYNC_VERSION_CODE` (integer) and update `WRISTSYNC_VERSION_NAME` (e.g., `1.0.1`) in `gradle.properties`. Both `:app` and `:wear` read from this single source of truth, and the version footer unit tests read `BuildConfig` dynamically.
    * Optionally update the example release APK filenames in `README.md`.
 2. **Verify signing, tests, lint, and signed R8 builds:**
    * Confirm `keystore.properties` is present in the project root with the same release keystore for `:app` and `:wear` (required for Wear OS Data Layer sync). Without it, `assembleRelease` still succeeds but silently outputs unsigned APKs (`*-unsigned.apk`).
@@ -70,7 +67,7 @@ When you are ready to ship an updated version:
 4. **Backup R8 mapping files:** Save `app/build/outputs/mapping/release/mapping.txt` and `wear/build/outputs/mapping/release/mapping.txt` in your keystore backup folder labeled with the new version.
 5. **Tag and publish:**
    ```bash
-   git add gradle.properties app/src/test/java/com/dev/wristsynctimer/ui/presets/PresetsScreenVersionFooterTest.kt wear/src/test/java/com/dev/wristsynctimer/presentation/ui/WatchVersionFooterTest.kt
+   git add gradle.properties
    # Include README.md above if you updated its example APK filenames.
    git commit -m "Bump version to vX.Y.Z"
    git push origin main
