@@ -56,6 +56,7 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import com.dev.wristsynctimer.BuildConfig
 import com.dev.wristsynctimer.R
 import com.dev.wristsynctimer.presentation.WatchDurationCalculator
 import com.dev.wristsynctimer.presentation.WatchTimerUiState
@@ -81,6 +82,8 @@ fun WatchActiveTimersPage(
     onRequestNotifications: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    versionName: String = BuildConfig.VERSION_NAME,
+    versionCode: Int = BuildConfig.VERSION_CODE,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -300,6 +303,25 @@ fun WatchActiveTimersPage(
                         transformation = SurfaceTransformation(transformationSpec),
                     )
                 }
+            }
+
+            item(key = "app_version_footer") {
+                Text(
+                    text = stringResource(
+                        R.string.watch_version_footer_format,
+                        versionName,
+                        versionCode,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 4.dp)
+                        .transformedHeight(this, transformationSpec),
+                )
             }
         }
     }

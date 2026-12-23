@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.dev.wristsynctimer.BuildConfig
 import com.dev.wristsynctimer.R
 import com.dev.wristsynctimer.shared.R as SharedR
 import com.dev.wristsynctimer.shared.database.CustomSoundEntity
@@ -68,6 +69,8 @@ fun PresetsScreen(
     modifier: Modifier = Modifier,
     onToggleSoundPreview: (CustomSoundEntity) -> Unit = {},
     onStopSoundPreview: () -> Unit = {},
+    versionName: String = BuildConfig.VERSION_NAME,
+    versionCode: Int = BuildConfig.VERSION_CODE,
 ) {
     DisposableEffect(Unit) {
         onDispose { onStopSoundPreview() }
@@ -192,6 +195,23 @@ fun PresetsScreen(
                     onDeleteClick = { soundPendingDelete = sound },
                 )
             }
+        }
+
+        item(key = "app_version_footer") {
+            Text(
+                text = stringResource(
+                    R.string.app_version_footer_format,
+                    stringResource(R.string.app_name),
+                    versionName,
+                    versionCode,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 4.dp),
+            )
         }
     }
 

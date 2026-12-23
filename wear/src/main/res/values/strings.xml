@@ -67,4 +67,7 @@
     <string name="complication_paused_cd">%1$s paused with %2$s left</string>
     <string name="complication_running_long_format">^1 &#8226; %1$s</string>
     <string name="complication_running_cd">%1$s running</string>
+
+    <!-- App version -->
+    <string name="watch_version_footer_format">v%1$s (%2$d)</string>
 </resources>

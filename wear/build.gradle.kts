@@ -5,6 +5,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val wristSyncVersionCode = providers.gradleProperty("WRISTSYNC_VERSION_CODE")
+    .map { raw ->
+        raw.trim().toIntOrNull()?.takeIf { it > 0 }
+            ?: error("WRISTSYNC_VERSION_CODE must be a positive integer, was '$raw'")
+    }
+    .orNull
+    ?: error("Missing WRISTSYNC_VERSION_CODE in gradle.properties")
+val wristSyncVersionName = providers.gradleProperty("WRISTSYNC_VERSION_NAME")
+    .map(String::trim)
+    .orNull
+    ?.takeIf { it.isNotEmpty() }
+    ?: error("Missing or blank WRISTSYNC_VERSION_NAME in gradle.properties")
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.isFile) {
@@ -30,8 +43,8 @@ android {
         applicationId = "com.dev.wristsynctimer"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = wristSyncVersionCode
+        versionName = wristSyncVersionName
 
     }
 
@@ -64,6 +77,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -97,6 +111,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
