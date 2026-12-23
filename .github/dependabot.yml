@@ -4,25 +4,52 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-      day: "monday"
       time: "09:00"
       timezone: "America/Chicago"
     open-pull-requests-limit: 5
     groups:
       wear-os:
         patterns:
+          - "androidx.wear:*"
           - "androidx.wear.*"
           - "com.google.android.gms:play-services-wearable"
+        update-types:
+          - "minor"
+          - "patch"
       androidx-and-compose:
         patterns:
           - "androidx.*"
         exclude-patterns:
+          - "androidx.wear:*"
           - "androidx.wear.*"
+          - "androidx.test:*"
+          - "androidx.test.*"
+        update-types:
+          - "minor"
+          - "patch"
       kotlin-and-kotlinx:
         patterns:
-          - "org.jetbrains.kotlin*"
-          - "org.jetbrains.kotlinx*"
+          - "org.jetbrains.kotlin:*"
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlinx:*"
           - "com.google.devtools.ksp*"
+        update-types:
+          - "minor"
+          - "patch"
+      android-gradle-plugin:
+        patterns:
+          - "com.android.application*"
+          - "com.android.library*"
+          - "com.android.tools.build:*"
+      testing:
+        patterns:
+          - "junit:junit"
+          - "org.robolectric:*"
+          - "androidx.test:*"
+          - "androidx.test.*"
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "dependencies"
       - "gradle"
@@ -31,9 +58,13 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-      day: "monday"
       time: "09:00"
       timezone: "America/Chicago"
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     labels:
       - "dependencies"
       - "ci"
