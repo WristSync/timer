@@ -4,7 +4,8 @@ package com.dev.wristsynctimer.shared.timer
  * Shared notification channel IDs, IDs, group keys, and tags for `:app` and `:wear`.
  */
 object TimerNotificationContracts {
-    const val CHANNEL_ID_ACTIVE_TIMERS = "wristsync_active_timers"
+    const val LEGACY_CHANNEL_ID_ACTIVE_TIMERS = "wristsync_active_timers"
+    const val CHANNEL_ID_ACTIVE_TIMERS = "wristsync_active_timers_v2"
     const val LEGACY_CHANNEL_ID_RINGING_TIMERS = "wristsync_ringing_timers"
     const val CHANNEL_ID_RINGING_TIMERS = "wristsync_ringing_timers_v2"
 

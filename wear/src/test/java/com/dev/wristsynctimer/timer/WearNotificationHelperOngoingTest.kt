@@ -137,6 +137,13 @@ class WearNotificationHelperOngoingTest {
     fun ensureNotificationChannelsDeletesLegacyAndConfiguresHeadsUpRingingChannel() {
         notificationManager.createNotificationChannel(
             NotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+                "Legacy Active",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+        notificationManager.createNotificationChannel(
+            NotificationChannel(
                 TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
                 "Legacy",
                 NotificationManager.IMPORTANCE_HIGH,
@@ -145,6 +152,11 @@ class WearNotificationHelperOngoingTest {
 
         helper.ensureNotificationChannels()
 
+        assertNull(
+            notificationManager.getNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+            ),
+        )
         assertNull(
             notificationManager.getNotificationChannel(
                 TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
@@ -169,6 +181,7 @@ class WearNotificationHelperOngoingTest {
         )
         assertNotNull(activeChannel)
         requireNotNull(activeChannel)
+        assertEquals("wristsync_active_timers_v2", activeChannel.id)
         assertEquals(NotificationManager.IMPORTANCE_LOW, activeChannel.importance)
         assertNull(activeChannel.sound)
         assertFalse(activeChannel.shouldVibrate())

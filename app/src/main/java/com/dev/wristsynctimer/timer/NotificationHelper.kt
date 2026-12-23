@@ -36,14 +36,25 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
         NotificationManagerCompat.from(applicationContext)
 
     fun ensureNotificationChannels() {
+        if (notificationManager.getNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+            ) != null
+        ) {
+            notificationManager.deleteNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+            )
+        }
+
         val activeChannel = NotificationChannel(
             TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS,
             applicationContext.getString(SharedR.string.notification_channel_active_timers_name),
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = applicationContext.getString(
                 SharedR.string.notification_channel_active_timers_description,
             )
+            // Keep active timers audibly and haptically silent while staying at IMPORTANCE_DEFAULT
+            // so SystemUI shows the primary running countdown as a full card on the lock screen.
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
@@ -152,6 +163,10 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             timerId = timer.timerId,
         )
 
+        val endTime = timer.endTimeEpochMs
+        val isRunning = timer.status == TimerStatus.RUNNING && endTime != null
+        val isPrimaryRunning = isRunning && promoteAsLiveUpdate
+
         val builder = NotificationCompat.Builder(
             applicationContext,
             TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS,
@@ -162,11 +177,13 @@ class NotificationHelper(context: Context) : TimerNotificationBridge {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setGroup(TimerNotificationContracts.GROUP_KEY_ACTIVE_TIMERS)
 
-        val endTime = timer.endTimeEpochMs
-        if (timer.status == TimerStatus.RUNNING && endTime != null) {
+        if (!isPrimaryRunning) {
+            builder.setSilent(true)
+        }
+
+        if (isRunning) {
             val pauseIntent = createActionPendingIntent(
                 action = TimerIntentContracts.ACTION_TIMER_PAUSE,
                 timerId = timer.timerId,

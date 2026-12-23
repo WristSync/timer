@@ -44,6 +44,15 @@ class NotificationHelper(
         NotificationManagerCompat.from(applicationContext)
 
     fun ensureNotificationChannels() {
+        if (notificationManager.getNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+            ) != null
+        ) {
+            notificationManager.deleteNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+            )
+        }
+
         val activeChannel = NotificationChannel(
             TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS,
             applicationContext.getString(SharedR.string.notification_channel_active_timers_name),

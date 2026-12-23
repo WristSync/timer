@@ -44,7 +44,14 @@ class PhoneNotificationHelperTest {
     }
 
     @Test
-    fun ensureNotificationChannelsDeletesLegacyAndConfiguresHeadsUpRingingChannel() {
+    fun ensureNotificationChannelsDeletesLegacyAndConfiguresActiveAndRingingChannels() {
+        notificationManager.createNotificationChannel(
+            NotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+                "Legacy Active",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
         notificationManager.createNotificationChannel(
             NotificationChannel(
                 TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
@@ -55,6 +62,11 @@ class PhoneNotificationHelperTest {
 
         helper.ensureNotificationChannels()
 
+        assertNull(
+            notificationManager.getNotificationChannel(
+                TimerNotificationContracts.LEGACY_CHANNEL_ID_ACTIVE_TIMERS,
+            ),
+        )
         assertNull(
             notificationManager.getNotificationChannel(
                 TimerNotificationContracts.LEGACY_CHANNEL_ID_RINGING_TIMERS,
@@ -79,9 +91,11 @@ class PhoneNotificationHelperTest {
         )
         assertNotNull(activeChannel)
         requireNotNull(activeChannel)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, activeChannel.importance)
+        assertEquals("wristsync_active_timers_v2", activeChannel.id)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, activeChannel.importance)
         assertNull(activeChannel.sound)
         assertFalse(activeChannel.shouldVibrate())
+        assertEquals(Notification.VISIBILITY_PUBLIC, activeChannel.lockscreenVisibility)
     }
 
     @Test
@@ -152,15 +166,19 @@ class PhoneNotificationHelperTest {
 
     @Test
     @Config(sdk = [36], application = Application::class)
-    fun liveUpdatesPromotesOnlySoonestRunningTimerOnApi36AndUsesLowImportanceChannel() {
+    fun liveUpdatesPromotesOnlySoonestRunningTimerOnApi36AndUsesDefaultImportanceChannel() {
         helper.ensureNotificationChannels()
         val activeChannel = notificationManager.getNotificationChannel(
             TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS,
         )
         assertNotNull(activeChannel)
         requireNotNull(activeChannel)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, activeChannel.importance)
+        assertEquals("wristsync_active_timers_v2", activeChannel.id)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, activeChannel.importance)
         assertNotEquals(NotificationManager.IMPORTANCE_MIN, activeChannel.importance)
+        assertNull(activeChannel.sound)
+        assertFalse(activeChannel.shouldVibrate())
+        assertEquals(Notification.VISIBILITY_PUBLIC, activeChannel.lockscreenVisibility)
 
         val now = 1_700_000_000_000L
         val runningSoon = sampleActiveTimer(
@@ -191,8 +209,13 @@ class PhoneNotificationHelperTest {
         assertNotNull(soonNotification)
         requireNotNull(soonNotification)
         assertEquals(TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS, soonNotification.channelId)
+        assertEquals(NotificationCompat.VISIBILITY_PUBLIC, soonNotification.visibility)
+        assertEquals(NotificationCompat.CATEGORY_PROGRESS, soonNotification.category)
         assertTrue((soonNotification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertTrue((soonNotification.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
         assertEquals(0, soonNotification.flags and Notification.FLAG_GROUP_SUMMARY)
+        assertNotEquals(NotificationCompat.GROUP_KEY_SILENT, soonNotification.group)
+        assertEquals(Notification.GROUP_ALERT_ALL, soonNotification.groupAlertBehavior)
         assertTrue(
             soonNotification.extras.getBoolean(
                 NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
@@ -215,6 +238,7 @@ class PhoneNotificationHelperTest {
         assertNotNull(laterNotification)
         requireNotNull(laterNotification)
         assertTrue((laterNotification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, laterNotification.groupAlertBehavior)
         assertFalse(
             laterNotification.extras.getBoolean(
                 NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
@@ -226,6 +250,7 @@ class PhoneNotificationHelperTest {
         assertNotNull(pausedNotification)
         requireNotNull(pausedNotification)
         assertEquals(0, pausedNotification.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, pausedNotification.groupAlertBehavior)
         assertFalse(
             pausedNotification.extras.getBoolean(
                 NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
@@ -302,13 +327,22 @@ class PhoneNotificationHelperTest {
             timer = timer,
             promoteAsLiveUpdate = true,
         )
+        assertEquals(TimerNotificationContracts.CHANNEL_ID_ACTIVE_TIMERS, notification.channelId)
+        assertEquals(NotificationCompat.VISIBILITY_PUBLIC, notification.visibility)
         assertTrue((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertTrue((notification.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
+        assertEquals(Notification.GROUP_ALERT_ALL, notification.groupAlertBehavior)
         assertFalse(
             notification.extras.getBoolean(
                 NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING,
                 false,
             ),
         )
+        val secondaryNotification = helper.buildActiveTimerNotification(
+            timer = timer,
+            promoteAsLiveUpdate = false,
+        )
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, secondaryNotification.groupAlertBehavior)
         assertTrue(helper.canPostPromotedNotifications())
         assertEquals(
             Settings.ACTION_APP_NOTIFICATION_SETTINGS,
