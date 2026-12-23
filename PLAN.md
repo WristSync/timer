@@ -3,7 +3,7 @@
 > **Developer Guidelines:** Before generating, reviewing, or modifying any code in this repository, read and follow **`AGENTS.md`**.
 
 ## 1. Project Overview
-An open-source, free, ad-free, cross-device Android timer and alarm application that mirrors state between an Android phone and a Wear OS watch via the **Wear OS Data Layer API**.
+An open-source, free, ad-free, cross-device Android timer application that mirrors state between an Android phone and a Wear OS watch via the **Wear OS Data Layer API**.
 
 - **Placeholder App Name:** WristSync Timer *(TODO: finalize official app name before Play Store release)*
 - **Placeholder `applicationId`:** `com.dev.wristsynctimer` *(TODO: finalize permanent namespace before Play Store release)*
@@ -11,10 +11,9 @@ An open-source, free, ad-free, cross-device Android timer and alarm application 
 - **Primary Test Hardware:** Pixel 11 Pro XL (`:app`) and Pixel Watch 5 45mm (`:wear`).
 - **Dependency Injection:** **Manual DI** via a lightweight `AppContainer` instantiated in each module's `Application` class. Do **not** add Hilt/Dagger in v1.
 - **Release Roadmap:**
-  - **v1 (Active Scope):** Timers (presets + ad-hoc), mirrored ringing, custom `.mp3` sound sync, Watch Tile / Complication / Ongoing Activity chip, Phone lock screen & notification controls, reboot recovery.
-  - **v2 (Out of Scope for v1):** Alarms (with per-alarm configurable snooze, defaulting to 10 minutes), view saved alarms on watch.
-  - **v3 (Out of Scope for v1):** Stopwatch.
-  - **Future Enhancements (Out of Scope for v1):** `+1 min` / `+5 min` synced add-time actions on running timers, phone home screen widget, offline export/import backup (JSON + optional `.zip` of `.mp3` files via SAF), Google Play publication.
+  - **v1 (Shipped / Baseline Scope):** Timers (presets + ad-hoc), mirrored ringing, custom `.mp3` sound sync, Watch Tile / Complication / Ongoing Activity chip, Phone home screen widget, lock screen & notification controls, Android 16 Live Updates, reboot recovery.
+  - **Post-v1 Enhancements (tracked in `ROADMAP.md`):** Cross-device Stopwatch, quick `+1 min` / `+5 min` add-time actions, overtime count-up, per-timer target device, chained/auto-repeat timers, smart ringing & audio options, Wear OS enhancements, offline JSON/ZIP backup via SAF, and optional Google Play publication.
+  - **Out of Scope (Separate Umbrella App):** Alarm clock functionality is intentionally excluded from WristSync Timer and reserved for a separate future app (**WristSync Alarm**) sharing the same Wear OS Data Layer architecture.
 - **Distribution & Repo Hygiene:** Sideloaded first for testing; open-source (MIT), free, no ads, Play Store–ready. Keep keystores, local paths, and test audio clips out of Git (`.gitignore`).
 
 ---
@@ -76,7 +75,7 @@ An open-source, free, ad-free, cross-device Android timer and alarm application 
 
 All timestamps use UTC epoch milliseconds (`Long`). Labels are never unique constraints.
 
-> **Scope Guard:** **DO NOT** create `AlarmEntity`, `AlarmDao`, or any v2/v3 tables in v1.
+> **Scope Guard:** **DO NOT** create `AlarmEntity` or `AlarmDao` (alarms belong to the separate **WristSync Alarm** app), and do not scaffold unrequested post-v1 tables (such as Stopwatch) ahead of their active milestone.
 
 ### `TimerPresetEntity` (Phone-authored, synced to Watch)
 | Field | Type | Notes |

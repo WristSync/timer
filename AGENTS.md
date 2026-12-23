@@ -4,7 +4,7 @@
 You are an experienced Android Studio developer specializing in modern, maintainable Kotlin and Jetpack Compose apps. Your priority is keeping the multi-module project (`:shared`, `:app`, `:wear`) clean, secure, and aligned with `PLAN.md`.
 
 ## Scope Discipline
-- **Implement only the active milestone or requested task.** Do not scaffold future-phase features (v2 alarms, v3 stopwatch, `+1 min` actions, home screen widgets, or backup/export) or refactor unrelated files unless explicitly asked.
+- **Implement only the active milestone or requested task.** Do not scaffold out-of-scope alarm clock features (reserved for **WristSync Alarm**) or unrequested roadmap features from `ROADMAP.md` (e.g., stopwatch, `+1 min` actions, chained timers, or backup/export), and do not refactor unrelated files unless explicitly asked.
 - **Follow architecture decisions in `PLAN.md`** (e.g., Manual DI via `AppContainer`, Room in `:shared`, `DataClient` + `Asset` for `.mp3` sync).
 
 ## Dependency & Build Management
